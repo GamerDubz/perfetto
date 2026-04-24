@@ -25,9 +25,12 @@
 #include "protos/third_party/android/frameworks/base/proto/tracing/winscope/server/windowmanagerservice.pbzero.h"
 #include "protos/third_party/android/frameworks/base/proto/tracing/winscope/windowmanager.pbzero.h"
 #include "src/trace_processor/containers/string_pool.h"
+#include "src/trace_processor/plugins/winscope_importer/windowmanager_walk_strategy.h"
 
 namespace perfetto::trace_processor::winscope {
 
+// Extracts the window containers of one entry. An instance keeps the state of
+// its walk, so create a new instance for each entry.
 class WindowManagerHierarchyWalker {
  public:
   struct ExtractedRect {
@@ -65,6 +68,7 @@ class WindowManagerHierarchyWalker {
   explicit WindowManagerHierarchyWalker(StringPool* pool);
 
   ExtractResult ExtractWindowContainers(
+      WalkStrategy& strategy,
       const com::android::internal::pbzero::WindowManagerTraceEntry::Decoder&
           entry);
 
@@ -77,12 +81,6 @@ class WindowManagerHierarchyWalker {
   base::Status ParseRootWindowContainer(
       const com::android::internal::pbzero::RootWindowContainerProto::Decoder&
           root,
-      std::vector<ExtractedWindowContainer>* result);
-
-  base::Status ParseWindowContainerChildren(
-      const com::android::internal::pbzero::WindowContainerProto::Decoder&
-          window_container,
-      int32_t parent_token,
       std::vector<ExtractedWindowContainer>* result);
 
   base::Status ParseWindowContainerChildProto(

@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-#ifndef SRC_TRACE_PROCESSOR_PLUGINS_WINSCOPE_IMPORTER_TEST_WINDOWMANAGER_SAMPLE_PROTOS_H_
-#define SRC_TRACE_PROCESSOR_PLUGINS_WINSCOPE_IMPORTER_TEST_WINDOWMANAGER_SAMPLE_PROTOS_H_
+#ifndef SRC_TRACE_PROCESSOR_PLUGINS_WINSCOPE_IMPORTER_TEST_WINDOWMANAGER_SAMPLE_PROTOS_V1_H_
+#define SRC_TRACE_PROCESSOR_PLUGINS_WINSCOPE_IMPORTER_TEST_WINDOWMANAGER_SAMPLE_PROTOS_V1_H_
 
 #include <cstdint>
 #include <string>
@@ -29,7 +29,10 @@
 
 namespace perfetto::trace_processor::winscope {
 
-class WindowManagerSampleProtos {
+// Provides windowmanager sample protos with format v1
+// (full-state tracing with hierarchy of nested
+// WindowContainerChildProto messages)
+class WindowManagerSampleProtosV1 {
  public:
   static std::string EmptyHierarchy() {
     protozero::HeapBuffered<
@@ -297,6 +300,36 @@ class WindowManagerSampleProtos {
     return entry.SerializeAsString();
   }
 
+  static std::string HierarchyWithInvalidWindowContainer() {
+    protozero::HeapBuffered<
+        com::android::internal::pbzero::WindowManagerTraceEntry>
+        entry;
+
+    auto* root = AddRoot(&entry);
+
+    auto* window_container = root->add_children()->set_window_container();
+    auto* identifier = window_container->set_identifier();
+    identifier->set_hash_code(2);
+    identifier->set_title("child - WindowContainer");
+
+    // grandchild - WindowContainer without hash code
+    auto* invalid_window_container =
+        window_container->add_children()->set_window_container();
+    invalid_window_container->set_identifier()->set_title(
+        "grandchild - invalid WindowContainer");
+
+    // grandgrandchild - WindowContainer
+    auto* grandgrandchild_identifier = invalid_window_container->add_children()
+                                           ->set_window_container()
+                                           ->set_identifier();
+    grandgrandchild_identifier->set_hash_code(4);
+    grandgrandchild_identifier->set_title("grandgrandchild - WindowContainer");
+
+    AddGrandchild(window_container);
+
+    return entry.SerializeAsString();
+  }
+
  private:
   static com::android::internal::pbzero::WindowContainerProto* AddRoot(
       protozero::HeapBuffered<
@@ -323,4 +356,4 @@ class WindowManagerSampleProtos {
 
 }  // namespace perfetto::trace_processor::winscope
 
-#endif  // SRC_TRACE_PROCESSOR_PLUGINS_WINSCOPE_IMPORTER_TEST_WINDOWMANAGER_SAMPLE_PROTOS_H_
+#endif  // SRC_TRACE_PROCESSOR_PLUGINS_WINSCOPE_IMPORTER_TEST_WINDOWMANAGER_SAMPLE_PROTOS_V1_H_
