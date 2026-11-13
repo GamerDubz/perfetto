@@ -184,8 +184,11 @@ void CloneWindowManagerServiceDumpProtoPruningChildren(
   protozero::ProtoDecoder src_wc(src_bytes);
   for (auto field = src_wc.ReadField(); field; field = src_wc.ReadField()) {
     if (field.id() ==
-        com::android::internal::pbzero::WindowManagerServiceDumpProto::
-            kRootWindowContainerFieldNumber) {
+            com::android::internal::pbzero::WindowManagerServiceDumpProto::
+                kRootWindowContainerFieldNumber ||
+        field.id() ==
+            com::android::internal::pbzero::WindowManagerServiceDumpProto::
+                kWindowContainersFieldNumber) {
       continue;  // prune children fields
     }
     CloneField(field, dst_window_manager_service);
