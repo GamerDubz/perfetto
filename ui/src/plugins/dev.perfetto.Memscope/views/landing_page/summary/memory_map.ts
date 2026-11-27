@@ -489,7 +489,7 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
               ? m(SunburstSvg, {
                   data: tree,
                   formatValue: formatBytes,
-                  size: 356,
+                  size: 460,
                   maxVisibleDepth: 4,
                 })
               : m('.pf-memscope-placeholder', 'Building memory map…'),
