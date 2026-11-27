@@ -187,6 +187,44 @@
     color: var(--pf-color-text-muted);
   }
 
+  &__header-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+
+    .pf-memtree-group__header {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+
+  &__add {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--pf-color-text-muted);
+    cursor: pointer;
+    transition:
+      background-color 0.1s ease,
+      color 0.1s ease;
+
+    .pf-icon {
+      font-size: 16px;
+    }
+
+    &:hover {
+      background: color-mix(in srgb, var(--pf-color-primary) 12%, transparent);
+      color: var(--pf-color-primary);
+    }
+  }
+
   // Domain tints matching the timeline markers & memory sunburst.
   &--java .pf-memtree-group__icon {
     color: #d97706;
@@ -201,6 +239,14 @@
 
     .pf-theme-provider--dark & {
       color: #60a5fa;
+    }
+  }
+
+  &--custom .pf-memtree-group__icon {
+    color: #6366f1;
+
+    .pf-theme-provider--dark & {
+      color: #818cf8;
     }
   }
 

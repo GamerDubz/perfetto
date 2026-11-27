@@ -39,6 +39,7 @@ import {
 import {ColorChip} from '../../components/color_chip';
 import {Panel} from '../../components/panel';
 import {oomBucketLabel, oomScoreBucket} from '../../process_data';
+import {CustomDashboardView} from './custom_dashboard_view';
 import {formatBytes} from './mem_format';
 import {MemoryTimelineHero} from './memory_timeline_hero';
 import {type CaptureInfo, loadCaptureInfo} from './proc_mem_overview';
@@ -47,7 +48,7 @@ import {
   type ProcMemStat,
   type ProcWithMem,
 } from './proc_mem_stats';
-import {type MemSelection, nearestByTs} from './selection';
+import type {MemSelection} from './selection';
 import {SmapsDetail} from './smaps_detail';
 import {BitmapsSection} from './summary/bitmaps_section';
 import {JavaSection} from './summary/java_section';
@@ -55,25 +56,27 @@ import {MemoryMap} from './summary/memory_map';
 import {NativeFlamegraphView} from './summary/native_flamegraph';
 import {NativeSection} from './summary/native_section';
 import {TraceOverview} from './summary/trace_overview';
+import type {
+  MemoryTreePage,
+  MemoryWorkspaceController,
+} from './workspace_controller';
 import './memory_overview_page.scss';
 
-export type MemoryTreePage =
-  | 'overview'
-  | 'smaps'
-  | 'java-overview'
-  | 'java-bitmaps'
-  | 'java-hde'
-  | 'native-overview'
-  | 'native-flamegraph';
+export type {MemoryTreePage};
 
 export interface MemoryOverviewPageAttrs {
   readonly trace: Trace;
   readonly upid?: number;
   readonly activePage: MemoryTreePage;
+  readonly workspace: MemoryWorkspaceController;
   readonly hdeSession?: HeapDumpExplorerSession;
   readonly hdeSubpage?: string;
+  readonly dashboardId?: string;
   readonly onUpidChange: (upid: number) => void;
-  readonly onNavigatePage: (page: MemoryTreePage, hdeSubpage?: string) => void;
+  readonly onNavigatePage: (
+    page: MemoryTreePage,
+    opts?: {readonly hdeSubpage?: string; readonly dashboardId?: string},
+  ) => void;
   readonly onOpenJavaHeap: (
     ts: time,
     view: NavView,
@@ -170,9 +173,9 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
   private readonly procsSlot = new AsyncMemo<ProcWithMem>();
   private readonly captureSlot = new AsyncMemo<CaptureInfo>();
   private readonly headerMetaSlot = new AsyncMemo<ProcessHeaderMeta>();
-  private readonly selectionByUpid = new Map<number, MemSelection>();
   private javaExpanded = true;
   private nativeExpanded = true;
+  private customExpanded = true;
 
   onremove() {
     this.procsSlot.dispose();
@@ -185,8 +188,10 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       trace,
       upid,
       activePage,
+      workspace,
       hdeSession,
       hdeSubpage,
+      dashboardId,
       onUpidChange,
       onNavigatePage,
       onOpenJavaHeap,
@@ -196,6 +201,10 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       key: trace.traceInfo.uuid,
       compute: () => loadProcessMemoryStats(trace.engine),
     }).data;
+
+    if (procs !== undefined) {
+      workspace.setProcsCache(procs);
+    }
 
     if (procs === undefined) {
       return m(
@@ -249,8 +258,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       validUpid !== undefined && hdeSession !== undefined
         ? hdeSession.getDumpsForProcess(validUpid)
         : [];
-    const currentSelection =
-      validUpid !== undefined ? this.selectionByUpid.get(validUpid) : undefined;
+    const currentSelection = workspace.getSelection(validUpid);
 
     // Keep HDE route state synced before reading active nav/tabs for the tree.
     if (activePage === 'java-hde' && hdeSession !== undefined) {
@@ -266,26 +274,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
 
     const handleSelectTimeline = (next: MemSelection | undefined) => {
       if (validUpid === undefined) return;
-      if (next === undefined) {
-        this.selectionByUpid.delete(validUpid);
-      } else {
-        this.selectionByUpid.set(validUpid, next);
-      }
-      // Keep HDE's active dump synchronized with the timeline selection
-      // (resetting back to the latest dump when the selection is cleared).
-      if (hdeSession !== undefined && procDumps.length > 0) {
-        const targetDump =
-          next !== undefined
-            ? nearestByTs(procDumps, next.sel)
-            : procDumps[procDumps.length - 1];
-        if (targetDump !== undefined) {
-          if (activePage === 'java-hde') {
-            hdeSession.selectDump(targetDump);
-          } else {
-            hdeSession.selectDumpForProcess(validUpid, targetDump.ts);
-          }
-        }
-      }
+      workspace.setSelection(validUpid, next);
     };
 
     const handleOpenHdeView = (
@@ -299,7 +288,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
         hdeSession.selectDumpForProcess(validUpid, targetTs);
         hdeSession.navigateWithTabs(view, params);
       } else {
-        onNavigatePage('java-hde', view);
+        onNavigatePage('java-hde', {hdeSubpage: view});
       }
     };
 
@@ -344,6 +333,8 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
           m('.pf-memtree-workspace', [
             this.renderTreeSidebar({
               activePage,
+              workspace,
+              dashboardId,
               hdeSession,
               procDumps,
               smapsAvailable,
@@ -356,11 +347,14 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
               trace,
               upid: validUpid,
               activePage,
+              workspace,
+              dashboardId,
               hdeSession,
               hdeSubpage,
               procDumps,
               headerMeta,
               selection: currentSelection,
+              onSelectTimeline: handleSelectTimeline,
               onNavigatePage,
               onOpenJavaHeap,
               onOpenHdeView: handleOpenHdeView,
@@ -371,6 +365,8 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
 
   private renderTreeSidebar(opts: {
     readonly activePage: MemoryTreePage;
+    readonly workspace: MemoryWorkspaceController;
+    readonly dashboardId?: string;
     readonly hdeSession?: HeapDumpExplorerSession;
     readonly procDumps: ReadonlyArray<HeapDump>;
     readonly smapsAvailable: boolean;
@@ -378,7 +374,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
     readonly nativeAvailable: boolean;
     readonly onNavigatePage: (
       page: MemoryTreePage,
-      hdeSubpage?: string,
+      opts?: {readonly hdeSubpage?: string; readonly dashboardId?: string},
     ) => void;
     readonly onOpenHdeView: (
       view: NavView,
@@ -387,6 +383,8 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
   }): m.Children {
     const {
       activePage,
+      workspace,
+      dashboardId,
       hdeSession,
       procDumps,
       smapsAvailable,
@@ -621,6 +619,71 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
               }),
             ]),
         ]),
+
+        // Custom Dashboards Branch (user- or Intelletto-authored pages)
+        m('.pf-memtree-group.pf-memtree-group--custom', [
+          m('.pf-memtree-group__header-row', [
+            m(
+              'button.pf-memtree-group__header',
+              {
+                type: 'button',
+                onclick: () => {
+                  this.customExpanded = !this.customExpanded;
+                },
+              },
+              [
+                m(Icon, {
+                  icon: this.customExpanded ? 'expand_more' : 'chevron_right',
+                  className: 'pf-memtree-group__caret',
+                }),
+                m(Icon, {
+                  icon: 'dashboard_customize',
+                  className: 'pf-memtree-group__icon',
+                }),
+                m('span.pf-memtree-group__label', 'Custom'),
+              ],
+            ),
+            m(
+              'button.pf-memtree-group__add',
+              {
+                type: 'button',
+                title: 'New custom dashboard page',
+                onclick: () => {
+                  this.customExpanded = true;
+                  const count = workspace.listDashboards().length + 1;
+                  workspace.createDashboard({title: `Custom Page ${count}`});
+                },
+              },
+              m(Icon, {icon: 'add'}),
+            ),
+          ]),
+          this.customExpanded &&
+            m('.pf-memtree-group__children', [
+              workspace.listDashboards().map((dash) =>
+                treeItem({
+                  key: `dash-${dash.id}`,
+                  label: dash.title,
+                  icon: dash.icon ?? 'dashboard_customize',
+                  nested: true,
+                  active: activePage === 'custom' && dashboardId === dash.id,
+                  onClose: () => workspace.deleteDashboard(dash.id),
+                  onclick: () =>
+                    onNavigatePage('custom', {dashboardId: dash.id}),
+                }),
+              ),
+              workspace.listDashboards().length === 0 &&
+                treeItem({
+                  label: 'New canvas',
+                  icon: 'add_chart',
+                  nested: true,
+                  active: false,
+                  muted: true,
+                  onclick: () => {
+                    workspace.createDashboard({title: 'Custom Page 1'});
+                  },
+                }),
+            ]),
+        ]),
       ]),
     ]);
   }
@@ -629,14 +692,17 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
     readonly trace: Trace;
     readonly upid: number;
     readonly activePage: MemoryTreePage;
+    readonly workspace: MemoryWorkspaceController;
+    readonly dashboardId?: string;
     readonly hdeSession?: HeapDumpExplorerSession;
     readonly hdeSubpage?: string;
     readonly procDumps: ReadonlyArray<HeapDump>;
     readonly headerMeta?: ProcessHeaderMeta;
     readonly selection?: MemSelection;
+    readonly onSelectTimeline: (selection: MemSelection | undefined) => void;
     readonly onNavigatePage: (
       page: MemoryTreePage,
-      hdeSubpage?: string,
+      opts?: {readonly hdeSubpage?: string; readonly dashboardId?: string},
     ) => void;
     readonly onOpenJavaHeap: (
       ts: time,
@@ -652,11 +718,14 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       trace,
       upid,
       activePage,
+      workspace,
+      dashboardId,
       hdeSession,
       hdeSubpage,
       procDumps,
       headerMeta,
       selection,
+      onSelectTimeline,
       onNavigatePage,
       onOpenJavaHeap,
       onOpenHdeView,
@@ -799,6 +868,50 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             onOpenFlamegraph: () => onNavigatePage('native-flamegraph'),
           }),
         ),
+
+      activePage === 'custom' &&
+        (() => {
+          const dash =
+            dashboardId !== undefined
+              ? workspace.getDashboard(dashboardId)
+              : undefined;
+          if (dash === undefined) {
+            return m(
+              '.pf-memtree-empty',
+              m(
+                EmptyState,
+                {
+                  icon: 'dashboard_customize',
+                  title: 'Custom page not found',
+                },
+                m(Button, {
+                  label: 'Create blank custom page',
+                  icon: 'add',
+                  variant: ButtonVariant.Filled,
+                  intent: Intent.Primary,
+                  onclick: () => {
+                    workspace.createDashboard({
+                      title: `Custom Page ${workspace.listDashboards().length + 1}`,
+                    });
+                  },
+                }),
+              ),
+            );
+          }
+          return m(
+            '.pf-memtree-stack',
+            m(CustomDashboardView, {
+              key: dash.id,
+              trace,
+              upid,
+              selection,
+              dashboard: dash,
+              onUpdateDashboard: (next) => workspace.updateDashboard(next),
+              onDeleteDashboard: (id) => workspace.deleteDashboard(id),
+              onSelectTimeline,
+            }),
+          );
+        })(),
     ]);
   }
 

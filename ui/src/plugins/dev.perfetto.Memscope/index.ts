@@ -32,10 +32,16 @@ import {LiveSession} from './sessions/live_session';
 import {ConnectionPage} from './views/connection';
 import {Dashboard} from './views/dashboard';
 import {
-  MemoryOverviewPage,
-  type MemoryTreePage,
-} from './views/landing_page/memory_overview_page';
+  DEFAULT_MEMSCOPE_STORAGE,
+  MEMSCOPE_STORAGE_SCHEMA,
+} from './views/landing_page/custom_dashboard';
+import {MemoryOverviewPage} from './views/landing_page/memory_overview_page';
 import {getBestProcess} from './views/landing_page/proc_mem_stats';
+import {
+  formatMemorySubpage,
+  type MemoryTreePage,
+  MemoryWorkspaceController,
+} from './views/landing_page/workspace_controller';
 
 const MEMORY_PAGE_ROOT = '/memory';
 
@@ -49,6 +55,24 @@ export default class MemscopePlugin implements PerfettoPlugin {
     HeapDumpExplorerPlugin,
   ];
   private static openByDefaultSetting: Setting<boolean>;
+  private readonly workspace: MemoryWorkspaceController;
+
+  constructor(trace: Trace) {
+    const storage = trace.registerStorage({
+      id: MemscopePlugin.id,
+      schema: MEMSCOPE_STORAGE_SCHEMA,
+      defaultValue: DEFAULT_MEMSCOPE_STORAGE,
+    });
+    this.workspace = new MemoryWorkspaceController(
+      trace,
+      storage,
+      MEMORY_PAGE_ROOT,
+    );
+  }
+
+  getWorkspaceController(): MemoryWorkspaceController {
+    return this.workspace;
+  }
 
   static onActivate(app: App) {
     MemscopePlugin.openByDefaultSetting = app.settings.register({
@@ -105,6 +129,7 @@ export default class MemscopePlugin implements PerfettoPlugin {
       ? hdePlugin.getSession()
       : undefined;
     const bestUpid = await getBestProcess(trace.engine);
+    this.workspace.attachRuntime({hdeSession, bestUpid});
 
     // Keep HDE internal tab & drill-down URLs inside /memory/<upid>/heap/...
     // and default embedded HDE straight to Flamegraph since Overview summary
@@ -116,7 +141,7 @@ export default class MemscopePlugin implements PerfettoPlugin {
         if (activeUpid === undefined) {
           return sub ? `#!/heapdump/${sub}` : '#!/heapdump';
         }
-        return `#!${MEMORY_PAGE_ROOT}/${formatMemorySubpage(activeUpid, 'java-hde', sub)}`;
+        return `#!${MEMORY_PAGE_ROOT}/${formatMemorySubpage(activeUpid, 'java-hde', {hdeSubpage: sub})}`;
       });
     }
 
@@ -126,7 +151,7 @@ export default class MemscopePlugin implements PerfettoPlugin {
       if (targetUpid !== undefined) {
         const sub = hdeSession.navPath || undefined;
         trace.initialPage.suggest(
-          `${MEMORY_PAGE_ROOT}/${formatMemorySubpage(targetUpid, 'java-hde', sub)}`,
+          `${MEMORY_PAGE_ROOT}/${formatMemorySubpage(targetUpid, 'java-hde', {hdeSubpage: sub})}`,
           600,
         );
       }
@@ -147,6 +172,7 @@ export default class MemscopePlugin implements PerfettoPlugin {
 
     const renderPage = (parsed: MemorySubpage): m.Children => {
       const upid = parsed.upid;
+      this.workspace.syncRouteState(parsed);
       if (
         upid !== undefined &&
         !Number.isNaN(upid) &&
@@ -160,10 +186,15 @@ export default class MemscopePlugin implements PerfettoPlugin {
         trace,
         upid,
         activePage: parsed.page,
+        workspace: this.workspace,
         hdeSession,
         hdeSubpage: parsed.hdeSubpage,
+        dashboardId: parsed.dashboardId,
         onUpidChange: (newUpid) => {
-          const nextDump = hdeSession?.selectDumpForProcess(newUpid);
+          const nextDump = hdeSession?.selectDumpForProcess(
+            newUpid,
+            this.workspace.getSelection(newUpid)?.sel,
+          );
           // Preserve the current tree view across process switches, resetting
           // instance-specific HDE drill-downs to a safe view.
           let nextPage = parsed.page;
@@ -180,13 +211,19 @@ export default class MemscopePlugin implements PerfettoPlugin {
             }
           }
           trace.navigate(
-            `#!${MEMORY_PAGE_ROOT}/${formatMemorySubpage(newUpid, nextPage, nextHdeSub)}`,
+            `#!${MEMORY_PAGE_ROOT}/${formatMemorySubpage(newUpid, nextPage, {
+              hdeSubpage: nextHdeSub,
+              dashboardId: parsed.dashboardId,
+            })}`,
           );
         },
-        onNavigatePage: (page: MemoryTreePage, hdeSubpage?: string) => {
+        onNavigatePage: (
+          page: MemoryTreePage,
+          opts?: {readonly hdeSubpage?: string; readonly dashboardId?: string},
+        ) => {
           if (upid === undefined || Number.isNaN(upid)) return;
           trace.navigate(
-            `#!${MEMORY_PAGE_ROOT}/${formatMemorySubpage(upid, page, hdeSubpage)}`,
+            `#!${MEMORY_PAGE_ROOT}/${formatMemorySubpage(upid, page, opts)}`,
           );
         },
         onOpenJavaHeap: (
@@ -304,6 +341,7 @@ interface MemorySubpage {
   readonly upid?: number;
   readonly page: MemoryTreePage;
   readonly hdeSubpage?: string;
+  readonly dashboardId?: string;
 }
 
 function parseMemorySubpage(subpage: string | undefined): MemorySubpage {
@@ -343,30 +381,15 @@ function parseMemorySubpage(subpage: string | undefined): MemorySubpage {
       hdeSubpage: rest !== '' ? rest : undefined,
     };
   }
-  return {upid: safeUpid, page: 'overview'};
-}
-
-function formatMemorySubpage(
-  upid: number,
-  page: MemoryTreePage,
-  hdeSubpage?: string,
-): string {
-  switch (page) {
-    case 'overview':
-      return `${upid}`;
-    case 'smaps':
-      return `${upid}/smaps`;
-    case 'java-overview':
-      return `${upid}/java`;
-    case 'java-bitmaps':
-      return `${upid}/java/bitmaps`;
-    case 'native-overview':
-      return `${upid}/native`;
-    case 'native-flamegraph':
-      return `${upid}/native/flamegraph`;
-    case 'java-hde':
-      return hdeSubpage ? `${upid}/heap/${hdeSubpage}` : `${upid}/heap`;
+  if (seg1 === 'custom') {
+    const id = seg2 !== undefined ? decodeURIComponent(seg2) : undefined;
+    return {
+      upid: safeUpid,
+      page: 'custom',
+      dashboardId: id !== '' ? id : undefined,
+    };
   }
+  return {upid: safeUpid, page: 'overview'};
 }
 
 function resolveMemoryRoute(
@@ -379,7 +402,10 @@ function resolveMemoryRoute(
   if (parsed.upid === undefined) {
     if (bestUpid !== undefined) {
       location.replace(
-        `#!${pageRoot}/${formatMemorySubpage(bestUpid, parsed.page, parsed.hdeSubpage)}`,
+        `#!${pageRoot}/${formatMemorySubpage(bestUpid, parsed.page, {
+          hdeSubpage: parsed.hdeSubpage,
+          dashboardId: parsed.dashboardId,
+        })}`,
       );
       return {
         parsed,

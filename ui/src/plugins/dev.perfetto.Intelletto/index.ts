@@ -28,6 +28,7 @@ import type {
 } from '../dev.perfetto.Llm/gateway';
 import QueryPagePlugin from '../dev.perfetto.QueryPage';
 import DataExplorerPlugin from '../dev.perfetto.DataExplorer';
+import MemscopePlugin from '../dev.perfetto.Memscope';
 import type {
   ContextProviderRegistration,
   IntellettoToolRegistrar,
@@ -43,6 +44,7 @@ import {
   registerCoreContextProviders,
 } from './context';
 import {registerCoreTools} from './core_tools';
+import {registerMemoryTools} from './memory_tools';
 import {registerSkillTools, skillsPromptSection} from './skill_tools';
 import {SYSTEM_PROMPT} from './system_prompt';
 import {registerTimelineTools} from './timeline_tools';
@@ -71,6 +73,7 @@ export default class IntellettoPlugin
     LlmPlugin,
     QueryPagePlugin,
     DataExplorerPlugin,
+    MemscopePlugin,
   ];
 
   // App-scoped persisted setting: the user's last-selected model for the
@@ -350,6 +353,9 @@ export default class IntellettoPlugin
   async onTraceLoad(trace: Trace): Promise<void> {
     // Pull in the Data Explorer graph tools and selected-node context.
     registerDataExplorerTools(this.tools, this.context, trace);
+
+    // Pull in the unified Memory workspace control & custom dashboard tools.
+    registerMemoryTools(this.tools, this.context, trace);
 
     // Register tools with Chrome's experimental WebMCP API so external agents
     // (e.g. Chrome's built-in AI agent, MCP inspector extensions) can discover
