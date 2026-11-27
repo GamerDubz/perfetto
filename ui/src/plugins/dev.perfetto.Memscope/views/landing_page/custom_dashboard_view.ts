@@ -237,7 +237,6 @@ export class CustomDashboardView implements m.ClassComponent<CustomDashboardView
                 label: 'Add widget',
                 icon: 'add',
                 variant: ButtonVariant.Outlined,
-                compact: true,
               }),
             },
             STARTER_WIDGET_PRESETS.map((preset) =>
@@ -257,7 +256,6 @@ export class CustomDashboardView implements m.ClassComponent<CustomDashboardView
               icon: 'psychology',
               variant: ButtonVariant.Filled,
               intent: Intent.Primary,
-              compact: true,
               onclick: openIntelletto,
             }),
           m(Button, {
@@ -266,14 +264,12 @@ export class CustomDashboardView implements m.ClassComponent<CustomDashboardView
               ? 'Copied dashboard JSON'
               : 'Copy dashboard JSON',
             variant: ButtonVariant.Minimal,
-            compact: true,
             onclick: copyJson,
           }),
           m(Button, {
             icon: 'delete_outline',
             title: 'Delete custom page',
             variant: ButtonVariant.Minimal,
-            compact: true,
             onclick: () => onDeleteDashboard(dashboard.id),
           }),
         ]),
@@ -432,14 +428,12 @@ class CustomWidgetCard implements m.ClassComponent<CustomWidgetCardAttrs> {
                 icon: 'edit',
                 title: 'Edit callout',
                 variant: ButtonVariant.Minimal,
-                compact: true,
                 onclick: openEditor,
               }),
               m(Button, {
                 icon: 'close',
                 title: 'Remove widget',
                 variant: ButtonVariant.Minimal,
-                compact: true,
                 onclick: onRemove,
               }),
             ]),
@@ -497,7 +491,6 @@ class CustomWidgetCard implements m.ClassComponent<CustomWidgetCardAttrs> {
                   ? 'Edit markdown'
                   : 'Inspect / edit SQL',
               variant: ButtonVariant.Minimal,
-              compact: true,
               active: this.editing,
               onclick: openEditor,
             }),
@@ -505,7 +498,6 @@ class CustomWidgetCard implements m.ClassComponent<CustomWidgetCardAttrs> {
               icon: 'close',
               title: 'Remove widget',
               variant: ButtonVariant.Minimal,
-              compact: true,
               onclick: onRemove,
             }),
           ],
@@ -583,13 +575,11 @@ class CustomWidgetCard implements m.ClassComponent<CustomWidgetCardAttrs> {
                 label: 'Apply',
                 variant: ButtonVariant.Filled,
                 intent: Intent.Primary,
-                compact: true,
                 onclick: saveEdit,
               }),
               m(Button, {
                 label: 'Cancel',
                 variant: ButtonVariant.Minimal,
-                compact: true,
                 onclick: () => {
                   this.editing = false;
                 },
