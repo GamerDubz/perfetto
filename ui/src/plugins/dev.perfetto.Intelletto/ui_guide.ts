@@ -202,10 +202,24 @@ export class UiGuideController {
   private readonly onDocKeyDown = (e: KeyboardEvent) => this.handleKeyDown(e);
 
   mount(): void {
-    if (this.container !== undefined || typeof document === 'undefined') return;
+    if (typeof document === 'undefined') return;
+    const host =
+      document.querySelector('.pf-overlay-container') ??
+      document.querySelector('.pf-theme-provider') ??
+      document.body;
+    if (this.container !== undefined && this.container.isConnected) {
+      if (this.container.parentElement !== host) {
+        host.appendChild(this.container);
+      }
+      return;
+    }
+    if (this.container !== undefined) {
+      m.mount(this.container, null);
+      this.container = undefined;
+    }
     const div = document.createElement('div');
     div.className = 'pf-intelletto-guide-root';
-    document.body.appendChild(div);
+    host.appendChild(div);
     this.container = div;
     document.addEventListener('click', this.onDocClick, true);
     document.addEventListener('keydown', this.onDocKeyDown);

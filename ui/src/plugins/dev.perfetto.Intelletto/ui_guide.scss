@@ -134,6 +134,11 @@
       color: var(--pf-color-primary);
     }
 
+    .pf-theme-provider--dark & {
+      background: #262930;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    }
+
     &--above {
       top: auto;
       bottom: calc(100% + 6px);
@@ -162,6 +167,18 @@
   transition:
     top 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+
+  .pf-theme-provider--dark & {
+    background: color-mix(in srgb, #262930 96%, transparent);
+    border-color: color-mix(
+      in srgb,
+      var(--pf-color-primary) 55%,
+      var(--pf-color-border)
+    );
+    box-shadow:
+      0 14px 38px rgba(0, 0, 0, 0.6),
+      0 2px 8px rgba(0, 0, 0, 0.35);
+  }
 
   &--centered {
     top: auto;
