@@ -44,11 +44,13 @@ import {
   registerCoreContextProviders,
 } from './context';
 import {registerCoreTools} from './core_tools';
+import {registerGuideTools} from './guide_tools';
 import {registerMemoryTools} from './memory_tools';
 import {registerSkillTools, skillsPromptSection} from './skill_tools';
 import {SYSTEM_PROMPT} from './system_prompt';
 import {registerTimelineTools} from './timeline_tools';
 import {ToolRegistry} from './tools';
+import {UiGuideController} from './ui_guide';
 import {registerWebMCPTools} from './webmcp';
 
 const SIDE_PANEL_URI = 'dev.perfetto.Intelletto#Chat';
@@ -354,8 +356,13 @@ export default class IntellettoPlugin
     // Pull in the Data Explorer graph tools and selected-node context.
     registerDataExplorerTools(this.tools, this.context, trace);
 
+    // Interactive UI guide & spotlight overlay for Intelletto walkthroughs.
+    const guide = new UiGuideController();
+    trace.trash.defer(() => guide.dispose());
+    registerGuideTools(this.tools, trace, guide);
+
     // Pull in the unified Memory workspace control & custom dashboard tools.
-    registerMemoryTools(this.tools, this.context, trace);
+    registerMemoryTools(this.tools, this.context, trace, guide);
 
     // Register tools with Chrome's experimental WebMCP API so external agents
     // (e.g. Chrome's built-in AI agent, MCP inspector extensions) can discover

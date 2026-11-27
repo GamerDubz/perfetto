@@ -24,6 +24,7 @@ import {
 } from '../dev.perfetto.Memscope/views/landing_page/custom_dashboard';
 import type {ContextRegistry} from './context';
 import type {ToolRegistry} from './tools';
+import type {UiGuideController} from './ui_guide';
 
 function formatValidationErrors(
   errors: readonly WidgetValidationError[],
@@ -43,6 +44,7 @@ export function registerMemoryTools(
   tools: ToolRegistry,
   context: ContextRegistry,
   trace: Trace,
+  guide?: UiGuideController,
 ): void {
   const mem = trace.plugins.getPlugin(MemscopePlugin);
   const ws = mem.getWorkspaceController();
@@ -110,6 +112,7 @@ export function registerMemoryTools(
         throw new Error('Provide either upid or name.');
       }
       const proc = await ws.setProcess({upid, name});
+      guide?.flash('memory.process-picker', `Process: ${proc.procName}`);
       return `Switched Memory workspace to ${proc.procName} (upid=${proc.upid}, pid=${proc.pid}).`;
     },
   });
@@ -169,11 +172,13 @@ export function registerMemoryTools(
           ? toTime(args.sec ?? args.sel_sec, args.ts_ns ?? args.sel_ts_ns)
           : toTime(args.sel_sec, args.sel_ts_ns);
       const baseTs = toTime(args.base_sec, args.base_ts_ns);
-      return ws.setTimelineSelection({
+      const msg = await ws.setTimelineSelection({
         mode: args.mode,
         selTs,
         baseTs,
       });
+      guide?.flash('memory.timeline', msg);
+      return msg;
     },
   });
 
@@ -223,6 +228,15 @@ export function registerMemoryTools(
         hdeView: hde_view as NavView | undefined,
         dashboardId: dashboard_id,
       });
+      const targetId =
+        page === 'java-hde' && hde_view !== undefined
+          ? `memory.nav.java-hde.${hde_view}`
+          : page === 'custom' && dashboard_id !== undefined
+            ? `memory.nav.custom.${dashboard_id}`
+            : `memory.nav.${page}`;
+      setTimeout(() => {
+        guide?.flash(targetId, `Opened ${hde_view ?? dashboard_id ?? page}`);
+      }, 80);
       return (
         `Navigated Memory workspace to ${page}` +
         (hde_view ? ` (${hde_view})` : '') +
@@ -266,6 +280,12 @@ export function registerMemoryTools(
         {title, id, icon, description, widgets: widgets ?? []},
         true,
       );
+      setTimeout(() => {
+        guide?.flash(
+          `memory.nav.custom.${created.id}`,
+          `Created "${created.title}"`,
+        );
+      }, 120);
       const errors = await ws.validateDashboard(created.id);
       if (errors.length === 0) {
         return (
@@ -323,6 +343,12 @@ export function registerMemoryTools(
       await ws.ensureProcs();
       ws.upsertWidget(dashboard_id, widget);
       ws.navigateTo('custom', {dashboardId: dashboard_id});
+      setTimeout(() => {
+        guide?.flash(
+          `memory.custom.widget.${widget.id}`,
+          `Updated "${widget.title}"`,
+        );
+      }, 140);
       const errors = (await ws.validateDashboard(dashboard_id)).filter(
         (e) => e.widgetId === widget.id,
       );

@@ -421,65 +421,80 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
       }),
       m(
         Panel.Body,
-        m('.pf-memscope-memmap', [
-          m(Callout, {intent: Intent.Primary}, insight),
-          m('.pf-memscope-memmap__section-header', [
-            m(
-              'span.pf-memscope-memmap__section-title',
-              {
-                className:
-                  comparing && baseIdx !== undefined
-                    ? 'pf-memscope-memmap__section-title--diff'
-                    : 'pf-memscope-memmap__section-title--straight',
-              },
-              comparing && baseIdx !== undefined
-                ? `Diffing snapshot #${baseIdx + 1} → #${selIdx + 1}`
-                : `Snapshot #${selIdx + 1} - t=${snap.x.toFixed(0)}s`,
-            ),
-            m(
-              'span.pf-memscope-memmap__section-hint',
-              comparing
-                ? 'click any ring or legend row to drill down - hover for Δ vs baseline'
-                : 'click any ring or legend row to drill down into files, callsites, or Java heap',
-            ),
-            hasJavaDrilldown &&
-              m('.pf-memscope-memmap__java-mode', [
-                m('span.pf-memscope-memmap__java-mode-label', 'Java:'),
-                m(ButtonGroup, [
-                  m(Button, {
-                    label: 'Dominators (retained)',
-                    compact: true,
-                    variant: ButtonVariant.Outlined,
-                    active: this.javaMode === 'dominators',
-                    tooltip:
-                      'Multi-level dominator tree (disjoint retained sizes summing to 100% of reachable Java heap)',
-                    onclick: () => {
-                      this.javaMode = 'dominators';
-                    },
-                  }),
-                  m(Button, {
-                    label: 'Shallow by class',
-                    compact: true,
-                    variant: ButtonVariant.Outlined,
-                    active: this.javaMode === 'shallow',
-                    tooltip:
-                      'Top classes by shallow + registered native size (exact 100% partition; retained size shown on hover)',
-                    onclick: () => {
-                      this.javaMode = 'shallow';
-                    },
-                  }),
-                ]),
-              ]),
-          ]),
-          tree !== undefined
-            ? m(SunburstSvg, {
-                data: tree,
-                formatValue: formatBytes,
-                size: 356,
-                maxVisibleDepth: 4,
-              })
-            : m('.pf-memscope-placeholder', 'Building memory map…'),
-        ]),
+        m(
+          '.pf-memscope-memmap',
+          {
+            'data-guide-id': 'memory.sunburst',
+            'data-guide-label': 'Memory Breakdown sunburst',
+          },
+          [
+            m(Callout, {intent: Intent.Primary}, insight),
+            m('.pf-memscope-memmap__section-header', [
+              m(
+                'span.pf-memscope-memmap__section-title',
+                {
+                  className:
+                    comparing && baseIdx !== undefined
+                      ? 'pf-memscope-memmap__section-title--diff'
+                      : 'pf-memscope-memmap__section-title--straight',
+                },
+                comparing && baseIdx !== undefined
+                  ? `Diffing snapshot #${baseIdx + 1} → #${selIdx + 1}`
+                  : `Snapshot #${selIdx + 1} - t=${snap.x.toFixed(0)}s`,
+              ),
+              m(
+                'span.pf-memscope-memmap__section-hint',
+                comparing
+                  ? 'click any ring or legend row to drill down - hover for Δ vs baseline'
+                  : 'click any ring or legend row to drill down into files, callsites, or Java heap',
+              ),
+              hasJavaDrilldown &&
+                m(
+                  '.pf-memscope-memmap__java-mode',
+                  {
+                    'data-guide-id': 'memory.sunburst.java-mode',
+                    'data-guide-label':
+                      'Java sunburst mode (Dominators vs Shallow)',
+                  },
+                  [
+                    m('span.pf-memscope-memmap__java-mode-label', 'Java:'),
+                    m(ButtonGroup, [
+                      m(Button, {
+                        label: 'Dominators (retained)',
+                        compact: true,
+                        variant: ButtonVariant.Outlined,
+                        active: this.javaMode === 'dominators',
+                        tooltip:
+                          'Multi-level dominator tree (disjoint retained sizes summing to 100% of reachable Java heap)',
+                        onclick: () => {
+                          this.javaMode = 'dominators';
+                        },
+                      }),
+                      m(Button, {
+                        label: 'Shallow by class',
+                        compact: true,
+                        variant: ButtonVariant.Outlined,
+                        active: this.javaMode === 'shallow',
+                        tooltip:
+                          'Top classes by shallow + registered native size (exact 100% partition; retained size shown on hover)',
+                        onclick: () => {
+                          this.javaMode = 'shallow';
+                        },
+                      }),
+                    ]),
+                  ],
+                ),
+            ]),
+            tree !== undefined
+              ? m(SunburstSvg, {
+                  data: tree,
+                  formatValue: formatBytes,
+                  size: 356,
+                  maxVisibleDepth: 4,
+                })
+              : m('.pf-memscope-placeholder', 'Building memory map…'),
+          ],
+        ),
       ),
     );
   }

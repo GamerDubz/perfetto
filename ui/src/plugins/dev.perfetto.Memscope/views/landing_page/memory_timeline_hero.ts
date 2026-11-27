@@ -798,428 +798,435 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
     return m('.pf-memtl-inline', [
       data === undefined
         ? m('.pf-memtl-inline__loading', 'Loading timeline…')
-        : m('.pf-memtl__canvas-wrap', [
-            m(
-              'svg.pf-memtl__svg',
-              {
-                width: svgW,
-                height: svgHeight,
-                viewBox: `0 0 ${svgW} ${svgHeight}`,
-                style: {height: `${svgHeight}px`},
-                onpointerdown: onPointerDown,
-                onpointermove: onPointerMove,
-                onpointerup: onPointerUp,
-                onpointerleave: onPointerLeave,
-                ondblclick: () => onSelect(undefined),
-              },
-              [
-                hasRss &&
-                  m(
-                    'defs',
+        : m(
+            '.pf-memtl__canvas-wrap',
+            {
+              'data-guide-id': 'memory.timeline',
+              'data-guide-label': 'Memory timeline (drag for Δ, click to pin)',
+            },
+            [
+              m(
+                'svg.pf-memtl__svg',
+                {
+                  width: svgW,
+                  height: svgHeight,
+                  viewBox: `0 0 ${svgW} ${svgHeight}`,
+                  style: {height: `${svgHeight}px`},
+                  onpointerdown: onPointerDown,
+                  onpointermove: onPointerMove,
+                  onpointerup: onPointerUp,
+                  onpointerleave: onPointerLeave,
+                  ondblclick: () => onSelect(undefined),
+                },
+                [
+                  hasRss &&
                     m(
-                      'linearGradient',
-                      {id: gradId, x1: '0', y1: '0', x2: '0', y2: '1'},
-                      [
-                        m('stop', {
-                          'offset': '0%',
-                          'stop-color': '#6366f1',
-                          'stop-opacity': '0.26',
-                        }),
-                        m('stop', {
-                          'offset': '100%',
-                          'stop-color': '#6366f1',
-                          'stop-opacity': '0.02',
-                        }),
-                      ],
-                    ),
-                  ),
-
-                // Unified recessed timeline capsule
-                m('rect.pf-memtl__track-bg', {
-                  x: PAD_X,
-                  y: CONTENT_TOP,
-                  width: plotW,
-                  height: WELL_H,
-                  rx: 6,
-                }),
-
-                // Optional top RSS + Swap sparkline band
-                hasRss &&
-                  rssPaths !== undefined &&
-                  m('g.pf-memtl__rss-band', [
-                    m('path.pf-memtl__rss-area', {
-                      d: rssPaths.area,
-                      fill: `url(#${gradId})`,
-                    }),
-                    m('path.pf-memtl__rss-line', {
-                      d: rssPaths.line,
-                    }),
-                    m(
-                      'text.pf-memtl__rss-ytick',
-                      {x: PAD_X + 5, y: rssTop + 10},
-                      formatBytes(rssMaxBytes),
-                    ),
-                    m('line.pf-memtl__band-sep', {
-                      x1: PAD_X + 1,
-                      y1: rssBottom,
-                      x2: PAD_X + plotW - 1,
-                      y2: rssBottom,
-                    }),
-                  ]),
-
-                // Staggered 3-height sample rails
-                m(
-                  'g.pf-memtl__strip',
-                  {
-                    class: classNames(
-                      totalSamples === 0 && 'pf-memtl__track--empty',
-                    ),
-                  },
-                  [
-                    m('line.pf-memtl__track-rail', {
-                      x1: PAD_X + 6,
-                      y1: smapsY,
-                      x2: PAD_X + plotW - 6,
-                      y2: smapsY,
-                    }),
-                    m('line.pf-memtl__track-rail', {
-                      x1: PAD_X + 6,
-                      y1: javaY,
-                      x2: PAD_X + plotW - 6,
-                      y2: javaY,
-                    }),
-                    m('line.pf-memtl__track-rail', {
-                      x1: PAD_X + 6,
-                      y1: nativeY,
-                      x2: PAD_X + plotW - 6,
-                      y2: nativeY,
-                    }),
-                    totalSamples === 0 &&
+                      'defs',
                       m(
-                        'text.pf-memtl__track-empty-msg',
-                        {x: PAD_X + plotW / 2, y: stripMidY + 3},
-                        'No snapshots',
+                        'linearGradient',
+                        {id: gradId, x1: '0', y1: '0', x2: '0', y2: '1'},
+                        [
+                          m('stop', {
+                            'offset': '0%',
+                            'stop-color': '#6366f1',
+                            'stop-opacity': '0.26',
+                          }),
+                          m('stop', {
+                            'offset': '100%',
+                            'stop-color': '#6366f1',
+                            'stop-opacity': '0.02',
+                          }),
+                        ],
                       ),
-                  ],
-                ),
+                    ),
 
-                // Subtle internal vertical time gridlines
-                xTicks.slice(1, -1).map((t, i) =>
-                  m('line.pf-memtl__vgrid', {
-                    key: `vg-${i}`,
-                    x1: t.x,
-                    y1: CONTENT_TOP + 1,
-                    x2: t.x,
-                    y2: stripBottom - 1,
-                  }),
-                ),
-
-                // Shaded Range Selection Curtain
-                liveRange !== undefined &&
-                  m('rect.pf-memtl__curtain', {
-                    x: liveRange.x1,
+                  // Unified recessed timeline capsule
+                  m('rect.pf-memtl__track-bg', {
+                    x: PAD_X,
                     y: CONTENT_TOP,
-                    width: Math.max(2, liveRange.x2 - liveRange.x1),
+                    width: plotW,
                     height: WELL_H,
-                    rx: 3,
+                    rx: 6,
                   }),
 
-                // Native heapprofd capsules (bottom sub-row)
-                nativeSnaps.map((n, i) => {
-                  const x = xOfTs(n.ts);
-                  const isEnd =
-                    selection !== undefined &&
-                    selection.base === undefined &&
-                    nearestByTs(nativeSnaps, selection.sel)?.ts === n.ts;
-                  const isHovered = !isDragging && hoverNative?.ts === n.ts;
-                  const inWin = isInRange(n.ts);
-                  const w = isEnd || isHovered ? 4.4 : 3.4;
-                  const h = isEnd || isHovered ? 8.5 : 6;
-                  return m(
-                    'g.pf-memtl__marker.pf-memtl__marker--native',
-                    {
-                      key: `nat-${n.ts.toString()}`,
-                      class: classNames(
-                        isEnd && 'pf-memtl__marker--sel',
-                        isHovered && 'pf-memtl__marker--hovered',
-                        inWin && 'pf-memtl__marker--in-range',
-                      ),
-                    },
-                    [
-                      (isEnd || isHovered) &&
-                        m('rect.pf-memtl__marker-halo', {
-                          x: x - w / 2 - 2,
-                          y: nativeY - h / 2 - 2,
-                          width: w + 4,
-                          height: h + 4,
-                          rx: 3,
-                        }),
-                      m('rect.pf-memtl__native-pill', {
-                        x: x - w / 2,
-                        y: nativeY - h / 2,
-                        width: w,
-                        height: h,
-                        rx: w / 2,
+                  // Optional top RSS + Swap sparkline band
+                  hasRss &&
+                    rssPaths !== undefined &&
+                    m('g.pf-memtl__rss-band', [
+                      m('path.pf-memtl__rss-area', {
+                        d: rssPaths.area,
+                        fill: `url(#${gradId})`,
+                      }),
+                      m('path.pf-memtl__rss-line', {
+                        d: rssPaths.line,
                       }),
                       m(
-                        'title',
-                        `Native sample #${i + 1} · t=${secOf(n.ts)} · ${formatDelta(n.deltaBytes)}`,
+                        'text.pf-memtl__rss-ytick',
+                        {x: PAD_X + 5, y: rssTop + 10},
+                        formatBytes(rssMaxBytes),
                       ),
-                    ],
-                  );
-                }),
+                      m('line.pf-memtl__band-sep', {
+                        x1: PAD_X + 1,
+                        y1: rssBottom,
+                        x2: PAD_X + plotW - 1,
+                        y2: rssBottom,
+                      }),
+                    ]),
 
-                // Smaps circular pins (top sub-row)
-                smaps.map((s, i) => {
-                  const x = xOfTs(s.ts);
-                  const isEnd =
-                    selection !== undefined &&
-                    nearestByTs(smaps, selection.sel)?.ts === s.ts;
-                  const isBase =
-                    selection?.base !== undefined &&
-                    nearestByTs(smaps, selection.base)?.ts === s.ts &&
-                    !isEnd;
-                  const isHovered = !isDragging && hoverSnap?.ts === s.ts;
-                  const inWin = isInRange(s.ts);
-                  const r = isEnd || isBase || isHovered ? 3.8 : 2.9;
-                  return m(
-                    'g.pf-memtl__marker.pf-memtl__marker--smaps',
+                  // Staggered 3-height sample rails
+                  m(
+                    'g.pf-memtl__strip',
                     {
-                      key: `smap-${s.ts.toString()}`,
                       class: classNames(
-                        isEnd && 'pf-memtl__marker--sel',
-                        isBase && 'pf-memtl__marker--base',
-                        isHovered && 'pf-memtl__marker--hovered',
-                        inWin && 'pf-memtl__marker--in-range',
+                        totalSamples === 0 && 'pf-memtl__track--empty',
                       ),
                     },
                     [
-                      (isEnd || isBase || isHovered) &&
-                        m('circle.pf-memtl__marker-halo', {
+                      m('line.pf-memtl__track-rail', {
+                        x1: PAD_X + 6,
+                        y1: smapsY,
+                        x2: PAD_X + plotW - 6,
+                        y2: smapsY,
+                      }),
+                      m('line.pf-memtl__track-rail', {
+                        x1: PAD_X + 6,
+                        y1: javaY,
+                        x2: PAD_X + plotW - 6,
+                        y2: javaY,
+                      }),
+                      m('line.pf-memtl__track-rail', {
+                        x1: PAD_X + 6,
+                        y1: nativeY,
+                        x2: PAD_X + plotW - 6,
+                        y2: nativeY,
+                      }),
+                      totalSamples === 0 &&
+                        m(
+                          'text.pf-memtl__track-empty-msg',
+                          {x: PAD_X + plotW / 2, y: stripMidY + 3},
+                          'No snapshots',
+                        ),
+                    ],
+                  ),
+
+                  // Subtle internal vertical time gridlines
+                  xTicks.slice(1, -1).map((t, i) =>
+                    m('line.pf-memtl__vgrid', {
+                      key: `vg-${i}`,
+                      x1: t.x,
+                      y1: CONTENT_TOP + 1,
+                      x2: t.x,
+                      y2: stripBottom - 1,
+                    }),
+                  ),
+
+                  // Shaded Range Selection Curtain
+                  liveRange !== undefined &&
+                    m('rect.pf-memtl__curtain', {
+                      x: liveRange.x1,
+                      y: CONTENT_TOP,
+                      width: Math.max(2, liveRange.x2 - liveRange.x1),
+                      height: WELL_H,
+                      rx: 3,
+                    }),
+
+                  // Native heapprofd capsules (bottom sub-row)
+                  nativeSnaps.map((n, i) => {
+                    const x = xOfTs(n.ts);
+                    const isEnd =
+                      selection !== undefined &&
+                      selection.base === undefined &&
+                      nearestByTs(nativeSnaps, selection.sel)?.ts === n.ts;
+                    const isHovered = !isDragging && hoverNative?.ts === n.ts;
+                    const inWin = isInRange(n.ts);
+                    const w = isEnd || isHovered ? 4.4 : 3.4;
+                    const h = isEnd || isHovered ? 8.5 : 6;
+                    return m(
+                      'g.pf-memtl__marker.pf-memtl__marker--native',
+                      {
+                        key: `nat-${n.ts.toString()}`,
+                        class: classNames(
+                          isEnd && 'pf-memtl__marker--sel',
+                          isHovered && 'pf-memtl__marker--hovered',
+                          inWin && 'pf-memtl__marker--in-range',
+                        ),
+                      },
+                      [
+                        (isEnd || isHovered) &&
+                          m('rect.pf-memtl__marker-halo', {
+                            x: x - w / 2 - 2,
+                            y: nativeY - h / 2 - 2,
+                            width: w + 4,
+                            height: h + 4,
+                            rx: 3,
+                          }),
+                        m('rect.pf-memtl__native-pill', {
+                          x: x - w / 2,
+                          y: nativeY - h / 2,
+                          width: w,
+                          height: h,
+                          rx: w / 2,
+                        }),
+                        m(
+                          'title',
+                          `Native sample #${i + 1} · t=${secOf(n.ts)} · ${formatDelta(n.deltaBytes)}`,
+                        ),
+                      ],
+                    );
+                  }),
+
+                  // Smaps circular pins (top sub-row)
+                  smaps.map((s, i) => {
+                    const x = xOfTs(s.ts);
+                    const isEnd =
+                      selection !== undefined &&
+                      nearestByTs(smaps, selection.sel)?.ts === s.ts;
+                    const isBase =
+                      selection?.base !== undefined &&
+                      nearestByTs(smaps, selection.base)?.ts === s.ts &&
+                      !isEnd;
+                    const isHovered = !isDragging && hoverSnap?.ts === s.ts;
+                    const inWin = isInRange(s.ts);
+                    const r = isEnd || isBase || isHovered ? 3.8 : 2.9;
+                    return m(
+                      'g.pf-memtl__marker.pf-memtl__marker--smaps',
+                      {
+                        key: `smap-${s.ts.toString()}`,
+                        class: classNames(
+                          isEnd && 'pf-memtl__marker--sel',
+                          isBase && 'pf-memtl__marker--base',
+                          isHovered && 'pf-memtl__marker--hovered',
+                          inWin && 'pf-memtl__marker--in-range',
+                        ),
+                      },
+                      [
+                        (isEnd || isBase || isHovered) &&
+                          m('circle.pf-memtl__marker-halo', {
+                            cx: x,
+                            cy: smapsY,
+                            r: r + 2.5,
+                          }),
+                        m('circle.pf-memtl__smaps-dot', {
                           cx: x,
                           cy: smapsY,
-                          r: r + 2.5,
+                          r,
                         }),
-                      m('circle.pf-memtl__smaps-dot', {
-                        cx: x,
-                        cy: smapsY,
-                        r,
-                      }),
-                      m('circle.pf-memtl__smaps-core', {
-                        cx: x,
-                        cy: smapsY,
-                        r: isEnd || isBase || isHovered ? 1.3 : 0.9,
-                      }),
-                      m(
-                        'title',
-                        `Smaps #${i + 1} · t=${secOf(s.ts)} · ${formatBytes(s.total)}`,
-                      ),
-                    ],
-                  );
-                }),
-
-                // Java Heap Dump faceted diamonds (middle sub-row)
-                procDumps.map((d, i) => {
-                  const x = xOfTs(d.ts);
-                  const isActive =
-                    activeDump !== null &&
-                    activeDump.upid === d.upid &&
-                    activeDump.ts === d.ts;
-                  const isHovered = !isDragging && hoverDump?.ts === d.ts;
-                  const inWin = isInRange(d.ts);
-                  const heapBytes = javaHeapBytesByTs.get(d.ts);
-                  const r = isActive || isHovered ? 4.6 : 3.7;
-                  const pts = `${x},${javaY - r} ${x + r},${javaY} ${x},${javaY + r} ${x - r},${javaY}`;
-                  const innerR = r * 0.35;
-                  const innerPts = `${x},${javaY - innerR} ${x + innerR},${javaY} ${x},${javaY + innerR} ${x - innerR},${javaY}`;
-                  return m(
-                    'g.pf-memtl__marker.pf-memtl__marker--java',
-                    {
-                      key: `dump-${i}-${d.ts.toString()}`,
-                      class: classNames(
-                        isActive && 'pf-memtl__marker--active',
-                        isHovered && 'pf-memtl__marker--hovered',
-                        inWin && 'pf-memtl__marker--in-range',
-                      ),
-                    },
-                    [
-                      (isActive || isHovered) &&
-                        m('circle.pf-memtl__marker-halo', {
+                        m('circle.pf-memtl__smaps-core', {
                           cx: x,
-                          cy: javaY,
-                          r: r + 2.5,
+                          cy: smapsY,
+                          r: isEnd || isBase || isHovered ? 1.3 : 0.9,
                         }),
-                      m('polygon.pf-memtl__dump-diamond', {points: pts}),
-                      m('polygon.pf-memtl__dump-core', {points: innerPts}),
+                        m(
+                          'title',
+                          `Smaps #${i + 1} · t=${secOf(s.ts)} · ${formatBytes(s.total)}`,
+                        ),
+                      ],
+                    );
+                  }),
+
+                  // Java Heap Dump faceted diamonds (middle sub-row)
+                  procDumps.map((d, i) => {
+                    const x = xOfTs(d.ts);
+                    const isActive =
+                      activeDump !== null &&
+                      activeDump.upid === d.upid &&
+                      activeDump.ts === d.ts;
+                    const isHovered = !isDragging && hoverDump?.ts === d.ts;
+                    const inWin = isInRange(d.ts);
+                    const heapBytes = javaHeapBytesByTs.get(d.ts);
+                    const r = isActive || isHovered ? 4.6 : 3.7;
+                    const pts = `${x},${javaY - r} ${x + r},${javaY} ${x},${javaY + r} ${x - r},${javaY}`;
+                    const innerR = r * 0.35;
+                    const innerPts = `${x},${javaY - innerR} ${x + innerR},${javaY} ${x},${javaY + innerR} ${x - innerR},${javaY}`;
+                    return m(
+                      'g.pf-memtl__marker.pf-memtl__marker--java',
+                      {
+                        key: `dump-${i}-${d.ts.toString()}`,
+                        class: classNames(
+                          isActive && 'pf-memtl__marker--active',
+                          isHovered && 'pf-memtl__marker--hovered',
+                          inWin && 'pf-memtl__marker--in-range',
+                        ),
+                      },
+                      [
+                        (isActive || isHovered) &&
+                          m('circle.pf-memtl__marker-halo', {
+                            cx: x,
+                            cy: javaY,
+                            r: r + 2.5,
+                          }),
+                        m('polygon.pf-memtl__dump-diamond', {points: pts}),
+                        m('polygon.pf-memtl__dump-core', {points: innerPts}),
+                        m(
+                          'title',
+                          `Java Heap Dump #${i + 1} · t=${secOf(d.ts)}` +
+                            (heapBytes !== undefined
+                              ? ` · ${formatBytes(heapBytes)} reachable`
+                              : ''),
+                        ),
+                      ],
+                    );
+                  }),
+
+                  // Single-point pinned selection line
+                  !isDragRange &&
+                    selection !== undefined &&
+                    selection.base === undefined &&
+                    m('g.pf-memtl__pin-line', [
+                      m('line', {
+                        x1: xOfTs(selection.sel),
+                        y1: CONTENT_TOP - 1,
+                        x2: xOfTs(selection.sel),
+                        y2: stripBottom + 1,
+                      }),
+                    ]),
+
+                  // Range Selection Edges + Compact Tactile Handles
+                  liveRange !== undefined &&
+                    m('g.pf-memtl__selection', [
+                      m('line.pf-memtl__edge.pf-memtl__edge--base', {
+                        x1: liveRange.x1,
+                        y1: CONTENT_TOP - 1,
+                        x2: liveRange.x1,
+                        y2: stripBottom + 1,
+                      }),
+                      !isDragging &&
+                        m(
+                          'g.pf-memtl__handle-group',
+                          {
+                            onpointerdown: (e: PointerEvent) =>
+                              startDrag('resize-base', liveRange.x2, e),
+                          },
+                          [
+                            m('rect.pf-memtl__handle.pf-memtl__handle--base', {
+                              x: liveRange.x1 - 4,
+                              y: wellMidY - 9,
+                              width: 8,
+                              height: 18,
+                              rx: 3,
+                            }),
+                            m('line.pf-memtl__handle-grip', {
+                              x1: liveRange.x1,
+                              y1: wellMidY - 4,
+                              x2: liveRange.x1,
+                              y2: wellMidY + 4,
+                            }),
+                          ],
+                        ),
+                      m('line.pf-memtl__edge.pf-memtl__edge--sel', {
+                        x1: liveRange.x2,
+                        y1: CONTENT_TOP - 1,
+                        x2: liveRange.x2,
+                        y2: stripBottom + 1,
+                      }),
+                      !isDragging &&
+                        m(
+                          'g.pf-memtl__handle-group',
+                          {
+                            onpointerdown: (e: PointerEvent) =>
+                              startDrag('resize-sel', liveRange.x1, e),
+                          },
+                          [
+                            m('rect.pf-memtl__handle.pf-memtl__handle--sel', {
+                              x: liveRange.x2 - 4,
+                              y: wellMidY - 9,
+                              width: 8,
+                              height: 18,
+                              rx: 3,
+                            }),
+                            m('line.pf-memtl__handle-grip', {
+                              x1: liveRange.x2,
+                              y1: wellMidY - 4,
+                              x2: liveRange.x2,
+                              y2: wellMidY + 4,
+                            }),
+                          ],
+                        ),
+                    ]),
+
+                  // Hover crosshair + RSS dot
+                  hoverX !== undefined &&
+                    !isDragging &&
+                    m('g', [
+                      m('line.pf-memtl__crosshair', {
+                        x1: hoverX,
+                        y1: CONTENT_TOP,
+                        x2: hoverX,
+                        y2: stripBottom,
+                      }),
+                      hasRss &&
+                        hoverRss !== undefined &&
+                        m('circle.pf-memtl__rss-dot', {
+                          cx: hoverX,
+                          cy: yOfRss(hoverRss.totalRssSwap),
+                          r: 3.2,
+                        }),
+                    ]),
+
+                  // Minimal flush-aligned time tick labels
+                  xTicks.map((t, i) =>
+                    m(
+                      'text.pf-memtl__xlabel',
+                      {
+                        'key': `x-${i}`,
+                        'x': t.x,
+                        'y': axisY,
+                        'text-anchor': t.anchor,
+                      },
+                      t.label,
+                    ),
+                  ),
+                ],
+              ),
+
+              // Floating glass hover / live-drag HUD below the bar
+              isDragRange && liveBaseTs !== undefined && liveSelTs !== undefined
+                ? m('.pf-memtl__hud', [
+                    m(
+                      'span.pf-memtl__hud-ts',
+                      `Δ ${secOf(liveBaseTs)} → ${secOf(liveSelTs)}`,
+                    ),
+                    liveHeaderDelta !== undefined &&
                       m(
-                        'title',
-                        `Java Heap Dump #${i + 1} · t=${secOf(d.ts)}` +
-                          (heapBytes !== undefined
-                            ? ` · ${formatBytes(heapBytes)} reachable`
+                        'span.pf-memtl__delta-badge-val',
+                        {style: {color: deltaColor(liveHeaderDelta)}},
+                        formatDelta(liveHeaderDelta),
+                      ),
+                  ])
+                : hoverTs !== undefined &&
+                  !isDragging &&
+                  m('.pf-memtl__hud', [
+                    m('span.pf-memtl__hud-ts', `t=${secOf(hoverTs)}`),
+                    hoverRss !== undefined &&
+                      m(
+                        'span.pf-memtl__hud-rss',
+                        `RSS+Swap ${formatBytes(hoverRss.totalRssSwap)}` +
+                          (hoverRss.anonSwap !== undefined &&
+                          hoverRss.fileBytes !== undefined
+                            ? ` (Anon ${formatBytes(hoverRss.anonSwap)} · File ${formatBytes(hoverRss.fileBytes)})`
                             : ''),
                       ),
-                    ],
-                  );
-                }),
-
-                // Single-point pinned selection line
-                !isDragRange &&
-                  selection !== undefined &&
-                  selection.base === undefined &&
-                  m('g.pf-memtl__pin-line', [
-                    m('line', {
-                      x1: xOfTs(selection.sel),
-                      y1: CONTENT_TOP - 1,
-                      x2: xOfTs(selection.sel),
-                      y2: stripBottom + 1,
-                    }),
-                  ]),
-
-                // Range Selection Edges + Compact Tactile Handles
-                liveRange !== undefined &&
-                  m('g.pf-memtl__selection', [
-                    m('line.pf-memtl__edge.pf-memtl__edge--base', {
-                      x1: liveRange.x1,
-                      y1: CONTENT_TOP - 1,
-                      x2: liveRange.x1,
-                      y2: stripBottom + 1,
-                    }),
-                    !isDragging &&
+                    hoverSnap !== undefined &&
                       m(
-                        'g.pf-memtl__handle-group',
-                        {
-                          onpointerdown: (e: PointerEvent) =>
-                            startDrag('resize-base', liveRange.x2, e),
-                        },
-                        [
-                          m('rect.pf-memtl__handle.pf-memtl__handle--base', {
-                            x: liveRange.x1 - 4,
-                            y: wellMidY - 9,
-                            width: 8,
-                            height: 18,
-                            rx: 3,
-                          }),
-                          m('line.pf-memtl__handle-grip', {
-                            x1: liveRange.x1,
-                            y1: wellMidY - 4,
-                            x2: liveRange.x1,
-                            y2: wellMidY + 4,
-                          }),
-                        ],
+                        'span.pf-memtl__hud-smaps',
+                        `● Smaps ${formatBytes(hoverSnap.total)}`,
                       ),
-                    m('line.pf-memtl__edge.pf-memtl__edge--sel', {
-                      x1: liveRange.x2,
-                      y1: CONTENT_TOP - 1,
-                      x2: liveRange.x2,
-                      y2: stripBottom + 1,
-                    }),
-                    !isDragging &&
+                    hoverDump !== undefined &&
                       m(
-                        'g.pf-memtl__handle-group',
-                        {
-                          onpointerdown: (e: PointerEvent) =>
-                            startDrag('resize-sel', liveRange.x1, e),
-                        },
-                        [
-                          m('rect.pf-memtl__handle.pf-memtl__handle--sel', {
-                            x: liveRange.x2 - 4,
-                            y: wellMidY - 9,
-                            width: 8,
-                            height: 18,
-                            rx: 3,
-                          }),
-                          m('line.pf-memtl__handle-grip', {
-                            x1: liveRange.x2,
-                            y1: wellMidY - 4,
-                            x2: liveRange.x2,
-                            y2: wellMidY + 4,
-                          }),
-                        ],
+                        'span.pf-memtl__hud-dump',
+                        `◆ Java #${procDumps.indexOf(hoverDump) + 1}` +
+                          (hoverDumpBytes !== undefined
+                            ? ` (${formatBytes(hoverDumpBytes)})`
+                            : ''),
+                      ),
+                    hoverNative !== undefined &&
+                      m(
+                        'span.pf-memtl__hud-native',
+                        `▮ Native ${formatDelta(hoverNative.deltaBytes)}`,
                       ),
                   ]),
-
-                // Hover crosshair + RSS dot
-                hoverX !== undefined &&
-                  !isDragging &&
-                  m('g', [
-                    m('line.pf-memtl__crosshair', {
-                      x1: hoverX,
-                      y1: CONTENT_TOP,
-                      x2: hoverX,
-                      y2: stripBottom,
-                    }),
-                    hasRss &&
-                      hoverRss !== undefined &&
-                      m('circle.pf-memtl__rss-dot', {
-                        cx: hoverX,
-                        cy: yOfRss(hoverRss.totalRssSwap),
-                        r: 3.2,
-                      }),
-                  ]),
-
-                // Minimal flush-aligned time tick labels
-                xTicks.map((t, i) =>
-                  m(
-                    'text.pf-memtl__xlabel',
-                    {
-                      'key': `x-${i}`,
-                      'x': t.x,
-                      'y': axisY,
-                      'text-anchor': t.anchor,
-                    },
-                    t.label,
-                  ),
-                ),
-              ],
-            ),
-
-            // Floating glass hover / live-drag HUD below the bar
-            isDragRange && liveBaseTs !== undefined && liveSelTs !== undefined
-              ? m('.pf-memtl__hud', [
-                  m(
-                    'span.pf-memtl__hud-ts',
-                    `Δ ${secOf(liveBaseTs)} → ${secOf(liveSelTs)}`,
-                  ),
-                  liveHeaderDelta !== undefined &&
-                    m(
-                      'span.pf-memtl__delta-badge-val',
-                      {style: {color: deltaColor(liveHeaderDelta)}},
-                      formatDelta(liveHeaderDelta),
-                    ),
-                ])
-              : hoverTs !== undefined &&
-                !isDragging &&
-                m('.pf-memtl__hud', [
-                  m('span.pf-memtl__hud-ts', `t=${secOf(hoverTs)}`),
-                  hoverRss !== undefined &&
-                    m(
-                      'span.pf-memtl__hud-rss',
-                      `RSS+Swap ${formatBytes(hoverRss.totalRssSwap)}` +
-                        (hoverRss.anonSwap !== undefined &&
-                        hoverRss.fileBytes !== undefined
-                          ? ` (Anon ${formatBytes(hoverRss.anonSwap)} · File ${formatBytes(hoverRss.fileBytes)})`
-                          : ''),
-                    ),
-                  hoverSnap !== undefined &&
-                    m(
-                      'span.pf-memtl__hud-smaps',
-                      `● Smaps ${formatBytes(hoverSnap.total)}`,
-                    ),
-                  hoverDump !== undefined &&
-                    m(
-                      'span.pf-memtl__hud-dump',
-                      `◆ Java #${procDumps.indexOf(hoverDump) + 1}` +
-                        (hoverDumpBytes !== undefined
-                          ? ` (${formatBytes(hoverDumpBytes)})`
-                          : ''),
-                    ),
-                  hoverNative !== undefined &&
-                    m(
-                      'span.pf-memtl__hud-native',
-                      `▮ Native ${formatDelta(hoverNative.deltaBytes)}`,
-                    ),
-                ]),
-          ]),
+            ],
+          ),
 
       // Compact status / action + micro-legend column right beside the canvas
       m('.pf-memtl-inline__side', [
@@ -1314,52 +1321,59 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
     const latestTotal = liveSelSnap?.total ?? liveSelRss?.totalRssSwap;
     const latestTs = liveSelSnap?.ts ?? liveSelRss?.ts;
 
-    return m('.pf-memtl__status-controls', [
-      isComparing && selection?.base !== undefined
-        ? m('.pf-memtl__delta-badge', [
-            m(Icon, {icon: 'compare_arrows'}),
-            m('span', `${secOf(selection.base)}→${secOf(selection.sel)}`),
-            liveDelta !== undefined &&
-              m(
-                'span.pf-memtl__delta-badge-val',
-                {style: {color: deltaColor(liveDelta)}},
-                formatDelta(liveDelta),
-              ),
-          ])
-        : selection !== undefined
-          ? m('.pf-memtl__pin-badge', [
-              m(Icon, {icon: 'photo_camera'}),
-              m(
-                'span',
-                `${secOf(selection.sel)}` +
-                  (latestTotal !== undefined
-                    ? ` · ${formatBytes(latestTotal)}`
-                    : ''),
-              ),
+    return m(
+      '.pf-memtl__status-controls',
+      {
+        'data-guide-id': 'memory.timeline.controls',
+        'data-guide-label': 'Timeline Δ status & Full trace comparison',
+      },
+      [
+        isComparing && selection?.base !== undefined
+          ? m('.pf-memtl__delta-badge', [
+              m(Icon, {icon: 'compare_arrows'}),
+              m('span', `${secOf(selection.base)}→${secOf(selection.sel)}`),
+              liveDelta !== undefined &&
+                m(
+                  'span.pf-memtl__delta-badge-val',
+                  {style: {color: deltaColor(liveDelta)}},
+                  formatDelta(liveDelta),
+                ),
             ])
-          : canCompareFullTrace
-            ? m(Button, {
-                label: 'Full trace Δ',
-                icon: 'compare_arrows',
-                variant: ButtonVariant.Outlined,
-                compact: true,
-                title: 'Compare first to last snapshot across the trace',
-                onclick: onCompareFullTrace,
-              })
-            : latestTs !== undefined &&
-              latestTotal !== undefined &&
-              m('.pf-memtl__pin-badge', [
+          : selection !== undefined
+            ? m('.pf-memtl__pin-badge', [
                 m(Icon, {icon: 'photo_camera'}),
-                m('span', `${secOf(latestTs)} · ${formatBytes(latestTotal)}`),
-              ]),
-      selection !== undefined &&
-        m(Button, {
-          icon: 'close',
-          title: isComparing ? 'Clear range' : 'Reset selection',
-          variant: ButtonVariant.Minimal,
-          compact: true,
-          onclick: onClear,
-        }),
-    ]);
+                m(
+                  'span',
+                  `${secOf(selection.sel)}` +
+                    (latestTotal !== undefined
+                      ? ` · ${formatBytes(latestTotal)}`
+                      : ''),
+                ),
+              ])
+            : canCompareFullTrace
+              ? m(Button, {
+                  label: 'Full trace Δ',
+                  icon: 'compare_arrows',
+                  variant: ButtonVariant.Outlined,
+                  compact: true,
+                  title: 'Compare first to last snapshot across the trace',
+                  onclick: onCompareFullTrace,
+                })
+              : latestTs !== undefined &&
+                latestTotal !== undefined &&
+                m('.pf-memtl__pin-badge', [
+                  m(Icon, {icon: 'photo_camera'}),
+                  m('span', `${secOf(latestTs)} · ${formatBytes(latestTotal)}`),
+                ]),
+        selection !== undefined &&
+          m(Button, {
+            icon: 'close',
+            title: isComparing ? 'Clear range' : 'Reset selection',
+            variant: ButtonVariant.Minimal,
+            compact: true,
+            onclick: onClear,
+          }),
+      ],
+    );
   }
 }

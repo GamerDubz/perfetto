@@ -408,6 +408,8 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
 
     const treeItem = (item: {
       readonly key?: string;
+      readonly guideId?: string;
+      readonly guideLabel?: string;
       readonly label: string;
       readonly icon: string;
       readonly active: boolean;
@@ -420,6 +422,12 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
         '.pf-memtree-node',
         {
           ...(item.key !== undefined ? {key: item.key} : {}),
+          ...(item.guideId !== undefined
+            ? {'data-guide-id': item.guideId}
+            : {}),
+          ...(item.guideLabel !== undefined
+            ? {'data-guide-label': item.guideLabel}
+            : {}),
           className: classNames(
             item.nested && 'pf-memtree-node--nested',
             item.active && 'pf-memtree-node--active',
@@ -454,238 +462,272 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
     const fgTabs = hdeSession?.flamegraphTabs ?? [];
     const instTabs = hdeSession?.instanceTabs ?? [];
 
-    return m('aside.pf-memtree-sidebar', {'aria-label': 'Memory navigation'}, [
-      m('nav.pf-memtree-nav', [
-        // Top-level Overview (Memory Breakdown) & Smaps (VMAs)
-        treeItem({
-          label: 'Overview',
-          icon: 'donut_large',
-          active: activePage === 'overview',
-          onclick: () => onNavigatePage('overview'),
-        }),
-        treeItem({
-          label: 'Smaps (VMAs)',
-          icon: 'table_rows',
-          active: activePage === 'smaps',
-          muted: !smapsAvailable,
-          onclick: () => onNavigatePage('smaps'),
-        }),
+    return m(
+      'aside.pf-memtree-sidebar',
+      {
+        'aria-label': 'Memory navigation',
+        'data-guide-id': 'memory.sidebar',
+        'data-guide-label': 'Memory navigation tree',
+      },
+      [
+        m('nav.pf-memtree-nav', [
+          // Top-level Overview (Memory Breakdown) & Smaps (VMAs)
+          treeItem({
+            guideId: 'memory.nav.overview',
+            guideLabel: 'Overview (Memory Breakdown)',
+            label: 'Overview',
+            icon: 'donut_large',
+            active: activePage === 'overview',
+            onclick: () => onNavigatePage('overview'),
+          }),
+          treeItem({
+            guideId: 'memory.nav.smaps',
+            guideLabel: 'Smaps (VMAs)',
+            label: 'Smaps (VMAs)',
+            icon: 'table_rows',
+            active: activePage === 'smaps',
+            muted: !smapsAvailable,
+            onclick: () => onNavigatePage('smaps'),
+          }),
 
-        // Java Branch
-        m('.pf-memtree-group.pf-memtree-group--java', [
-          m(
-            'button.pf-memtree-group__header',
-            {
-              type: 'button',
-              className: classNames(
-                !dumpsAvailable && 'pf-memtree-group__header--muted',
-              ),
-              onclick: () => {
-                this.javaExpanded = !this.javaExpanded;
-              },
-            },
-            [
-              m(Icon, {
-                icon: this.javaExpanded ? 'expand_more' : 'chevron_right',
-                className: 'pf-memtree-group__caret',
-              }),
-              m(Icon, {icon: 'coffee', className: 'pf-memtree-group__icon'}),
-              m('span.pf-memtree-group__label', 'Java'),
-            ],
-          ),
-          this.javaExpanded &&
-            m('.pf-memtree-group__children', [
-              treeItem({
-                label: 'Overview',
-                icon: 'dashboard',
-                nested: true,
-                active: activePage === 'java-overview',
-                muted: !dumpsAvailable,
-                onclick: () => onNavigatePage('java-overview'),
-              }),
-              treeItem({
-                label: 'Bitmaps',
-                icon: 'photo_library',
-                nested: true,
-                active:
-                  activePage === 'java-bitmaps' || activeHdeView === 'bitmaps',
-                muted: !dumpsAvailable,
-                onclick: () => onNavigatePage('java-bitmaps'),
-              }),
-              HDE_JAVA_TREE_ITEMS.map((item) =>
-                treeItem({
-                  key: `hde-${item.view}`,
-                  label: item.label,
-                  icon: item.icon,
-                  nested: true,
-                  active: activeHdeView === item.view,
-                  muted: procDumps.length === 0,
-                  onclick: () => onOpenHdeView(item.view),
-                }),
-              ),
-              hdeSession?.hasFieldValues &&
-                treeItem({
-                  label: 'Duplicates',
-                  icon: 'content_copy',
-                  nested: true,
-                  active: activeHdeView === 'overview',
-                  muted: procDumps.length === 0,
-                  onclick: () => onOpenHdeView('overview'),
-                }),
-              // Dynamic HDE Flamegraph Objects drill-down items
-              fgTabs.map((fg) =>
-                treeItem({
-                  key: `fg-${fg.isDominator ? 'd' : 'n'}:${fg.pathHashes}`,
-                  label:
-                    fg.count !== null
-                      ? `Objects (${fg.count.toLocaleString()})`
-                      : 'Flamegraph objects',
-                  icon: 'filter_list',
-                  nested: true,
-                  active:
-                    activeFg !== null &&
-                    activeFg.pathHashes === fg.pathHashes &&
-                    activeFg.isDominator === fg.isDominator,
-                  onClose: () =>
-                    hdeSession?.closeFlamegraph(fg.pathHashes, fg.isDominator),
-                  onclick: () =>
-                    onOpenHdeView('flamegraph-objects', {
-                      pathHashes: fg.pathHashes,
-                      isDominator: fg.isDominator,
-                    }),
-                }),
-              ),
-              // Dynamic HDE Instance inspector items
-              instTabs.map((inst) =>
-                treeItem({
-                  key: `inst-${inst.objId}`,
-                  label: inst.label,
-                  icon: 'data_object',
-                  nested: true,
-                  active: activeInstId === inst.objId,
-                  onClose: () => hdeSession?.closeInstanceTab(inst.objId),
-                  onclick: () =>
-                    onOpenHdeView('object', {
-                      id: inst.objId,
-                      label: inst.label,
-                    }),
-                }),
-              ),
-            ]),
-        ]),
-
-        // Native Branch
-        m('.pf-memtree-group.pf-memtree-group--native', [
-          m(
-            'button.pf-memtree-group__header',
-            {
-              type: 'button',
-              className: classNames(
-                !nativeAvailable && 'pf-memtree-group__header--muted',
-              ),
-              onclick: () => {
-                this.nativeExpanded = !this.nativeExpanded;
-              },
-            },
-            [
-              m(Icon, {
-                icon: this.nativeExpanded ? 'expand_more' : 'chevron_right',
-                className: 'pf-memtree-group__caret',
-              }),
-              m(Icon, {
-                icon: 'memory_alt',
-                className: 'pf-memtree-group__icon',
-              }),
-              m('span.pf-memtree-group__label', 'Native'),
-            ],
-          ),
-          this.nativeExpanded &&
-            m('.pf-memtree-group__children', [
-              treeItem({
-                label: 'Overview',
-                icon: 'dashboard',
-                nested: true,
-                active: activePage === 'native-overview',
-                muted: !nativeAvailable,
-                onclick: () => onNavigatePage('native-overview'),
-              }),
-              treeItem({
-                label: 'Flamegraph',
-                icon: 'local_fire_department',
-                nested: true,
-                active: activePage === 'native-flamegraph',
-                muted: !nativeAvailable,
-                onclick: () => onNavigatePage('native-flamegraph'),
-              }),
-            ]),
-        ]),
-
-        // Custom Dashboards Branch (user- or Intelletto-authored pages)
-        m('.pf-memtree-group.pf-memtree-group--custom', [
-          m('.pf-memtree-group__header-row', [
+          // Java Branch
+          m('.pf-memtree-group.pf-memtree-group--java', [
             m(
               'button.pf-memtree-group__header',
               {
                 type: 'button',
+                className: classNames(
+                  !dumpsAvailable && 'pf-memtree-group__header--muted',
+                ),
                 onclick: () => {
-                  this.customExpanded = !this.customExpanded;
+                  this.javaExpanded = !this.javaExpanded;
                 },
               },
               [
                 m(Icon, {
-                  icon: this.customExpanded ? 'expand_more' : 'chevron_right',
+                  icon: this.javaExpanded ? 'expand_more' : 'chevron_right',
+                  className: 'pf-memtree-group__caret',
+                }),
+                m(Icon, {icon: 'coffee', className: 'pf-memtree-group__icon'}),
+                m('span.pf-memtree-group__label', 'Java'),
+              ],
+            ),
+            this.javaExpanded &&
+              m('.pf-memtree-group__children', [
+                treeItem({
+                  guideId: 'memory.nav.java-overview',
+                  guideLabel: 'Java → Overview',
+                  label: 'Overview',
+                  icon: 'dashboard',
+                  nested: true,
+                  active: activePage === 'java-overview',
+                  muted: !dumpsAvailable,
+                  onclick: () => onNavigatePage('java-overview'),
+                }),
+                treeItem({
+                  guideId: 'memory.nav.java-bitmaps',
+                  guideLabel: 'Java → Bitmaps',
+                  label: 'Bitmaps',
+                  icon: 'photo_library',
+                  nested: true,
+                  active:
+                    activePage === 'java-bitmaps' ||
+                    activeHdeView === 'bitmaps',
+                  muted: !dumpsAvailable,
+                  onclick: () => onNavigatePage('java-bitmaps'),
+                }),
+                HDE_JAVA_TREE_ITEMS.map((item) =>
+                  treeItem({
+                    key: `hde-${item.view}`,
+                    guideId: `memory.nav.java-hde.${item.view}`,
+                    guideLabel: `Java → ${item.label}`,
+                    label: item.label,
+                    icon: item.icon,
+                    nested: true,
+                    active: activeHdeView === item.view,
+                    muted: procDumps.length === 0,
+                    onclick: () => onOpenHdeView(item.view),
+                  }),
+                ),
+                hdeSession?.hasFieldValues &&
+                  treeItem({
+                    guideId: 'memory.nav.java-hde.overview',
+                    guideLabel: 'Java → Duplicates',
+                    label: 'Duplicates',
+                    icon: 'content_copy',
+                    nested: true,
+                    active: activeHdeView === 'overview',
+                    muted: procDumps.length === 0,
+                    onclick: () => onOpenHdeView('overview'),
+                  }),
+                // Dynamic HDE Flamegraph Objects drill-down items
+                fgTabs.map((fg) =>
+                  treeItem({
+                    key: `fg-${fg.isDominator ? 'd' : 'n'}:${fg.pathHashes}`,
+                    label:
+                      fg.count !== null
+                        ? `Objects (${fg.count.toLocaleString()})`
+                        : 'Flamegraph objects',
+                    icon: 'filter_list',
+                    nested: true,
+                    active:
+                      activeFg !== null &&
+                      activeFg.pathHashes === fg.pathHashes &&
+                      activeFg.isDominator === fg.isDominator,
+                    onClose: () =>
+                      hdeSession?.closeFlamegraph(
+                        fg.pathHashes,
+                        fg.isDominator,
+                      ),
+                    onclick: () =>
+                      onOpenHdeView('flamegraph-objects', {
+                        pathHashes: fg.pathHashes,
+                        isDominator: fg.isDominator,
+                      }),
+                  }),
+                ),
+                // Dynamic HDE Instance inspector items
+                instTabs.map((inst) =>
+                  treeItem({
+                    key: `inst-${inst.objId}`,
+                    label: inst.label,
+                    icon: 'data_object',
+                    nested: true,
+                    active: activeInstId === inst.objId,
+                    onClose: () => hdeSession?.closeInstanceTab(inst.objId),
+                    onclick: () =>
+                      onOpenHdeView('object', {
+                        id: inst.objId,
+                        label: inst.label,
+                      }),
+                  }),
+                ),
+              ]),
+          ]),
+
+          // Native Branch
+          m('.pf-memtree-group.pf-memtree-group--native', [
+            m(
+              'button.pf-memtree-group__header',
+              {
+                type: 'button',
+                className: classNames(
+                  !nativeAvailable && 'pf-memtree-group__header--muted',
+                ),
+                onclick: () => {
+                  this.nativeExpanded = !this.nativeExpanded;
+                },
+              },
+              [
+                m(Icon, {
+                  icon: this.nativeExpanded ? 'expand_more' : 'chevron_right',
                   className: 'pf-memtree-group__caret',
                 }),
                 m(Icon, {
-                  icon: 'dashboard_customize',
+                  icon: 'memory_alt',
                   className: 'pf-memtree-group__icon',
                 }),
-                m('span.pf-memtree-group__label', 'Custom'),
+                m('span.pf-memtree-group__label', 'Native'),
               ],
             ),
-            m(
-              'button.pf-memtree-group__add',
-              {
-                type: 'button',
-                title: 'New custom dashboard page',
-                onclick: () => {
-                  this.customExpanded = true;
-                  const count = workspace.listDashboards().length + 1;
-                  workspace.createDashboard({title: `Custom Page ${count}`});
-                },
-              },
-              m(Icon, {icon: 'add'}),
-            ),
+            this.nativeExpanded &&
+              m('.pf-memtree-group__children', [
+                treeItem({
+                  guideId: 'memory.nav.native-overview',
+                  guideLabel: 'Native → Overview',
+                  label: 'Overview',
+                  icon: 'dashboard',
+                  nested: true,
+                  active: activePage === 'native-overview',
+                  muted: !nativeAvailable,
+                  onclick: () => onNavigatePage('native-overview'),
+                }),
+                treeItem({
+                  guideId: 'memory.nav.native-flamegraph',
+                  guideLabel: 'Native → Flamegraph',
+                  label: 'Flamegraph',
+                  icon: 'local_fire_department',
+                  nested: true,
+                  active: activePage === 'native-flamegraph',
+                  muted: !nativeAvailable,
+                  onclick: () => onNavigatePage('native-flamegraph'),
+                }),
+              ]),
           ]),
-          this.customExpanded &&
-            m('.pf-memtree-group__children', [
-              workspace.listDashboards().map((dash) =>
-                treeItem({
-                  key: `dash-${dash.id}`,
-                  label: dash.title,
-                  icon: dash.icon ?? 'dashboard_customize',
-                  nested: true,
-                  active: activePage === 'custom' && dashboardId === dash.id,
-                  onClose: () => workspace.deleteDashboard(dash.id),
-                  onclick: () =>
-                    onNavigatePage('custom', {dashboardId: dash.id}),
-                }),
-              ),
-              workspace.listDashboards().length === 0 &&
-                treeItem({
-                  label: 'New canvas',
-                  icon: 'add_chart',
-                  nested: true,
-                  active: false,
-                  muted: true,
+
+          // Custom Dashboards Branch (user- or Intelletto-authored pages)
+          m('.pf-memtree-group.pf-memtree-group--custom', [
+            m('.pf-memtree-group__header-row', [
+              m(
+                'button.pf-memtree-group__header',
+                {
+                  type: 'button',
                   onclick: () => {
-                    workspace.createDashboard({title: 'Custom Page 1'});
+                    this.customExpanded = !this.customExpanded;
                   },
-                }),
+                },
+                [
+                  m(Icon, {
+                    icon: this.customExpanded ? 'expand_more' : 'chevron_right',
+                    className: 'pf-memtree-group__caret',
+                  }),
+                  m(Icon, {
+                    icon: 'dashboard_customize',
+                    className: 'pf-memtree-group__icon',
+                  }),
+                  m('span.pf-memtree-group__label', 'Custom'),
+                ],
+              ),
+              m(
+                'button.pf-memtree-group__add',
+                {
+                  'type': 'button',
+                  'title': 'New custom dashboard page',
+                  'data-guide-id': 'memory.nav.custom.new',
+                  'data-guide-label': 'Create new custom dashboard (+)',
+                  'onclick': () => {
+                    this.customExpanded = true;
+                    const count = workspace.listDashboards().length + 1;
+                    workspace.createDashboard({title: `Custom Page ${count}`});
+                  },
+                },
+                m(Icon, {icon: 'add'}),
+              ),
             ]),
+            this.customExpanded &&
+              m('.pf-memtree-group__children', [
+                workspace.listDashboards().map((dash) =>
+                  treeItem({
+                    key: `dash-${dash.id}`,
+                    guideId: `memory.nav.custom.${dash.id}`,
+                    guideLabel: `Custom → ${dash.title}`,
+                    label: dash.title,
+                    icon: dash.icon ?? 'dashboard_customize',
+                    nested: true,
+                    active: activePage === 'custom' && dashboardId === dash.id,
+                    onClose: () => workspace.deleteDashboard(dash.id),
+                    onclick: () =>
+                      onNavigatePage('custom', {dashboardId: dash.id}),
+                  }),
+                ),
+                workspace.listDashboards().length === 0 &&
+                  treeItem({
+                    guideId: 'memory.nav.custom.blank',
+                    guideLabel: 'New custom canvas',
+                    label: 'New canvas',
+                    icon: 'add_chart',
+                    nested: true,
+                    active: false,
+                    muted: true,
+                    onclick: () => {
+                      workspace.createDashboard({title: 'Custom Page 1'});
+                    },
+                  }),
+              ]),
+          ]),
         ]),
-      ]),
-    ]);
+      ],
+    );
   }
 
   private renderMainContent(opts: {
@@ -975,7 +1017,12 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
               position: PopupPosition.BottomStart,
               trigger: m(
                 'button.pf-memtl-proc-btn',
-                {type: 'button', title: `${procName} (PID ${pid ?? '?'})`},
+                {
+                  'type': 'button',
+                  'title': `${procName} (PID ${pid ?? '?'})`,
+                  'data-guide-id': 'memory.process-picker',
+                  'data-guide-label': 'Process switcher',
+                },
                 [
                   m('span.pf-memtl-proc-btn__name', procName),
                   pid !== undefined &&
@@ -1039,14 +1086,21 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       inlineTimeline !== undefined &&
         m('.pf-memtl-topbar__timeline', inlineTimeline),
       m('.pf-memtl-topbar__right', [
-        m(Button, {
-          label: 'Timeline',
-          icon: 'timeline',
-          variant: ButtonVariant.Minimal,
-          compact: true,
-          title: 'Open Perfetto trace timeline',
-          onclick: () => trace.navigate('#!/viewer'),
-        }),
+        m(
+          'span',
+          {
+            'data-guide-id': 'memory.open-timeline',
+            'data-guide-label': 'Open main Perfetto timeline',
+          },
+          m(Button, {
+            label: 'Timeline',
+            icon: 'timeline',
+            variant: ButtonVariant.Minimal,
+            compact: true,
+            title: 'Open Perfetto trace timeline',
+            onclick: () => trace.navigate('#!/viewer'),
+          }),
+        ),
         m(
           Anchor,
           {

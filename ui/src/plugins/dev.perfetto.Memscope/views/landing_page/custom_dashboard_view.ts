@@ -230,34 +230,48 @@ export class CustomDashboardView implements m.ClassComponent<CustomDashboardView
         ]),
         m('.pf-memdash__actions', [
           m(
-            PopupMenu,
+            'span',
             {
-              position: PopupPosition.BottomEnd,
-              trigger: m(Button, {
-                label: 'Add widget',
-                icon: 'add',
-                variant: ButtonVariant.Outlined,
-              }),
+              'data-guide-id': 'memory.custom.add-widget',
+              'data-guide-label': 'Add widget to custom dashboard',
             },
-            STARTER_WIDGET_PRESETS.map((preset) =>
-              m(MenuItem, {
-                label: preset.label,
-                icon: preset.icon,
-                onclick: () => {
-                  const nextId = `${preset.key}-${Date.now().toString(36)}`;
-                  addWidget(preset.build(nextId));
-                },
-              }),
+            m(
+              PopupMenu,
+              {
+                position: PopupPosition.BottomEnd,
+                trigger: m(Button, {
+                  label: 'Add widget',
+                  icon: 'add',
+                  variant: ButtonVariant.Outlined,
+                }),
+              },
+              STARTER_WIDGET_PRESETS.map((preset) =>
+                m(MenuItem, {
+                  label: preset.label,
+                  icon: preset.icon,
+                  onclick: () => {
+                    const nextId = `${preset.key}-${Date.now().toString(36)}`;
+                    addWidget(preset.build(nextId));
+                  },
+                }),
+              ),
             ),
           ),
           canOpenIntelletto &&
-            m(Button, {
-              label: 'Ask Intelletto',
-              icon: 'psychology',
-              variant: ButtonVariant.Filled,
-              intent: Intent.Primary,
-              onclick: openIntelletto,
-            }),
+            m(
+              'span',
+              {
+                'data-guide-id': 'memory.custom.ask-intelletto',
+                'data-guide-label': 'Ask Intelletto assistant',
+              },
+              m(Button, {
+                label: 'Ask Intelletto',
+                icon: 'psychology',
+                variant: ButtonVariant.Filled,
+                intent: Intent.Primary,
+                onclick: openIntelletto,
+              }),
+            ),
           m(Button, {
             icon: this.copiedJson ? 'check' : 'content_copy',
             title: this.copiedJson
@@ -408,7 +422,11 @@ class CustomWidgetCard implements m.ClassComponent<CustomWidgetCardAttrs> {
     if (widget.kind === 'callout' && !this.editing) {
       return m(
         '.pf-memdash__cell',
-        {style: {gridColumn: `span ${span}`}},
+        {
+          'style': {gridColumn: `span ${span}`},
+          'data-guide-id': `memory.custom.widget.${widget.id}`,
+          'data-guide-label': `Widget: ${widget.title}`,
+        },
         m(
           Callout,
           {
@@ -476,7 +494,11 @@ class CustomWidgetCard implements m.ClassComponent<CustomWidgetCardAttrs> {
 
     return m(
       '.pf-memdash__cell',
-      {style: {gridColumn: `span ${span}`}},
+      {
+        'style': {gridColumn: `span ${span}`},
+        'data-guide-id': `memory.custom.widget.${widget.id}`,
+        'data-guide-label': `Widget: ${widget.title}`,
+      },
       m(Panel, {className: 'pf-memdash__card'}, [
         m(Panel.Header, {
           title: widget.title,
