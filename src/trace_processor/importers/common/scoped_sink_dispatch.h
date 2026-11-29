@@ -22,6 +22,7 @@
 #include "perfetto/base/compiler.h"
 #include "perfetto/base/logging.h"
 #include "src/trace_processor/importers/common/packet_source.h"
+#include "src/trace_processor/importers/common/process_tracker.h"
 #include "src/trace_processor/importers/common/track_tracker.h"
 #include "src/trace_processor/types/trace_processor_context.h"
 
@@ -29,7 +30,8 @@ namespace perfetto::trace_processor {
 
 // Run by every proto-pipeline sorter sink around the parsing of one sorted
 // event. Sets the event's packet source on this (trace, machine)'s
-// TrackTracker (for claims).
+// TrackTracker (for claims), and lets the machine's ProcessTracker clear
+// identities if `ts` is the first event after a machine-wide gap.
 class ScopedSinkDispatch {
  public:
   PERFETTO_ALWAYS_INLINE ScopedSinkDispatch(TraceProcessorContext* ctx,
@@ -37,7 +39,8 @@ class ScopedSinkDispatch {
                                             int64_t ts)
       : track_tracker_(ctx->track_tracker.get()),
         previous_(track_tracker_->active_source()) {
-    base::ignore_result(ts);
+    PERFETTO_DCHECK(ctx->process_tracker);
+    ctx->process_tracker->MaybeSplitIdentitiesAtGap(ts);
     track_tracker_->SetActiveSource(source);
   }
   PERFETTO_ALWAYS_INLINE ~ScopedSinkDispatch() {

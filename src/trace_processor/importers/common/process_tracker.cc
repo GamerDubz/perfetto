@@ -17,7 +17,9 @@
 #include "src/trace_processor/importers/common/process_tracker.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -25,9 +27,14 @@
 #include "perfetto/base/logging.h"
 #include "perfetto/ext/base/string_view.h"
 #include "perfetto/public/compiler.h"
+#include "perfetto/trace_processor/basic_types.h"
 #include "src/trace_processor/importers/common/args_tracker.h"
 #include "src/trace_processor/importers/common/import_logs_tracker.h"
+#include "src/trace_processor/importers/common/metadata_tracker.h"
 #include "src/trace_processor/importers/common/stats_tracker.h"
+#include "src/trace_processor/importers/common/track_tracker.h"
+#include "src/trace_processor/sorter/trace_sorter.h"
+#include "src/trace_processor/storage/metadata.h"
 #include "src/trace_processor/storage/stats.h"
 #include "src/trace_processor/storage/trace_storage.h"
 #include "src/trace_processor/tables/metadata_tables_py.h"
@@ -783,6 +790,104 @@ bool ProcessTracker::UpdateNamespacedThread(int64_t pid,
 
   namespaced_threads_[tid] = {pid, tid, std::move(nstid)};
   return true;
+}
+
+void ProcessTracker::SplitIdentitiesAtGapSlow(int64_t ts) {
+  if (next_stretch_start_ == std::numeric_limits<int64_t>::min()) {
+    if (!context_->forked_context_state) {
+      next_stretch_start_ = std::numeric_limits<int64_t>::max();
+      return;
+    }
+
+    std::vector<std::pair<int64_t, int64_t>> spans;
+    const auto& contexts =
+        context_->forked_context_state->trace_and_machine_to_context;
+    for (auto it = contexts.GetIterator(); it; ++it) {
+      TraceProcessorContext* ctx = it.value().get();
+      if (!ctx || ctx->process_tracker.get() != this || !ctx->track_tracker) {
+        continue;
+      }
+      auto span = ctx->track_tracker->TokenizedSpan();
+      if (!span) {
+        continue;
+      }
+      auto [start, end] = *span;
+      if (ctx->metadata_tracker && ctx->global_metadata_tracker) {
+        if (auto started = ctx->metadata_tracker->GetMetadata(
+                metadata::tracing_started_ns);
+            started && started->type == SqlValue::kLong) {
+          start = std::max(start, started->AsLong());
+        }
+        if (auto disabled = ctx->metadata_tracker->GetMetadata(
+                metadata::tracing_disabled_ns);
+            disabled && disabled->type == SqlValue::kLong) {
+          end = std::min(end, disabled->AsLong());
+        }
+      }
+      if (start <= end) {
+        spans.emplace_back(start, end);
+      }
+    }
+
+    if (spans.size() < 2) {
+      next_stretch_start_ = std::numeric_limits<int64_t>::max();
+      return;
+    }
+
+    // Built after every trace on the machine was tokenized: a second trace
+    // only joins a machine in full sort, before extraction.
+    PERFETTO_DCHECK(context_->sorter->sorting_mode() ==
+                    TraceSorter::SortingMode::kFullSort);
+    std::sort(spans.begin(), spans.end());
+    int64_t merged_end = spans[0].second;
+    for (size_t i = 1; i < spans.size(); ++i) {
+      if (spans[i].first <= merged_end) {
+        merged_end = std::max(merged_end, spans[i].second);
+      } else {
+        stretch_starts_.push_back(spans[i].first);
+        merged_end = spans[i].second;
+      }
+    }
+
+    if (stretch_starts_.empty()) {
+      next_stretch_start_ = std::numeric_limits<int64_t>::max();
+      return;
+    }
+    next_stretch_start_ = stretch_starts_[0];
+  }
+
+  bool moved = false;
+  while (stretch_cursor_ < stretch_starts_.size() &&
+         ts >= stretch_starts_[stretch_cursor_]) {
+    ++stretch_cursor_;
+    moved = true;
+  }
+  if (moved) {
+    SplitIdentities();
+  }
+  next_stretch_start_ = stretch_cursor_ < stretch_starts_.size()
+                            ? stretch_starts_[stretch_cursor_]
+                            : std::numeric_limits<int64_t>::max();
+}
+
+void ProcessTracker::SplitIdentities() {
+  // Keep only the swapper mapping, and only if
+  // SetPidZeroIsUpidZeroIdleProcess() installed it.
+  auto* p0 = pids_.Find(0);
+  bool swapper_pid = p0 && *p0 == swapper_upid_;
+  auto* t0 = tids_.Find(0);
+  bool swapper_tid =
+      t0 && std::find(t0->begin(), t0->end(), swapper_utid_) != t0->end();
+  pids_.Clear();
+  tids_.Clear();
+  if (swapper_pid)
+    pids_[0] = swapper_upid_;
+  if (swapper_tid)
+    tids_[0].emplace_back(swapper_utid_);
+  namespaced_processes_.clear();
+  namespaced_threads_.clear();
+  pending_assocs_.clear();
+  pending_parent_assocs_.clear();
 }
 
 }  // namespace perfetto::trace_processor
