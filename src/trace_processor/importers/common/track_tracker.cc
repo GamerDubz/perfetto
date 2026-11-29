@@ -28,6 +28,7 @@
 #include "src/trace_processor/importers/common/args_tracker.h"
 #include "src/trace_processor/importers/common/cpu_tracker.h"
 #include "src/trace_processor/importers/common/tracks_internal.h"
+#include "src/trace_processor/sorter/trace_sorter.h"
 #include "src/trace_processor/storage/trace_storage.h"
 #include "src/trace_processor/tables/track_tables_py.h"
 #include "src/trace_processor/types/trace_processor_context.h"
@@ -50,6 +51,70 @@ std::optional<std::pair<int64_t, int64_t>> TrackTracker::TokenizedSpan() const {
   if (last == kNoWindow)
     return std::nullopt;
   return std::make_pair(first, last);
+}
+
+std::optional<ClaimEpoch> TrackTracker::ClaimAt(ClaimKey key, int64_t ts) {
+  const TraceId trace = context_->trace_id();
+  // This trace's last tokenized timestamp for the active source. A write after
+  // it is dropped: the trace has stopped recording that source. kNoWindow
+  // fails closed: no source is set (a missed sink, a write outside sorter
+  // dispatch and end-of-trace hooks, or a non-proto member), or nothing was
+  // tokenized for the source (a missed or mismatched tokenizer, or a packet
+  // without a timestamp).
+  const int64_t trace_end = LastTs(active_source_);
+  if (trace_end == kNoWindow || ts > trace_end) {
+    return std::nullopt;
+  }
+  Claim& claim = state_->claims[key];
+  // 1. Current owner's window is still active:
+  if (claim.epoch != 0 && ts <= claim.window_end_ts) {
+    if (claim.owner == trace) {
+      // Same owner writing from another source with a later end: extend.
+      claim.window_end_ts = std::max(claim.window_end_ts, trace_end);
+      return claim.epoch;
+    }
+    return std::nullopt;
+  }
+  // 2. Unclaimed, or the previous window has ended (ts > claim.window_end_ts):
+  // always a new epoch, even for the same owner (A -> gap -> A never stitches).
+  ++claim.epoch;
+  claim.owner = trace;
+  claim.window_end_ts = trace_end;
+  return claim.epoch;
+}
+
+bool TrackTracker::ComputeMultiTrace() const {
+  if (!context_->forked_context_state) {
+    // No fork tree (unit tests, benchmarks): no other trace can ever join.
+    multi_trace_ = false;
+    return false;
+  }
+  bool result = false;
+  // Count the traces on this machine that tokenized events. Contexts are
+  // matched by their shared per-machine store, not by raw machine id (raw
+  // ids can be relabelled without re-keying the map).
+  uint32_t traces = 0;
+  auto& contexts = context_->forked_context_state->trace_and_machine_to_context;
+  for (auto it = contexts.GetIterator(); it; ++it) {
+    const TraceProcessorContext* other = it.value().get();
+    if (!other)
+      continue;  // Being forked right now.
+    if (other->machine_state.get() != context_->machine_state.get())
+      continue;
+    if (!other->track_tracker || !other->track_tracker->TokenizedSpan())
+      continue;
+    if (++traces > 1) {
+      result = true;
+      break;
+    }
+  }
+  // Only cache once extraction has started, when tokenization is complete.
+  // Non-proto sinks set no source, so dispatch alone isn't the condition.
+  if (active_source_ != PacketSource::kUnknown ||
+      (context_->sorter && context_->sorter->has_extracted_events())) {
+    multi_trace_ = result;
+  }
+  return result;
 }
 
 TrackTracker::AdditionalDimensions TrackTracker::MakeAdditionalDimensions(

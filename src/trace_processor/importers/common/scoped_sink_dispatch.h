@@ -35,13 +35,13 @@ class ScopedSinkDispatch {
   PERFETTO_ALWAYS_INLINE ScopedSinkDispatch(TraceProcessorContext* ctx,
                                             PacketSource source,
                                             int64_t ts)
-      : track_tracker_(ctx->track_tracker.get()) {
-    PERFETTO_DCHECK(track_tracker_);
+      : track_tracker_(ctx->track_tracker.get()),
+        previous_(track_tracker_->active_source()) {
     base::ignore_result(ts);
     track_tracker_->SetActiveSource(source);
   }
   PERFETTO_ALWAYS_INLINE ~ScopedSinkDispatch() {
-    track_tracker_->ResetActiveSource();
+    track_tracker_->SetActiveSource(previous_);
   }
 
   ScopedSinkDispatch(const ScopedSinkDispatch&) = delete;
@@ -51,6 +51,7 @@ class ScopedSinkDispatch {
 
  private:
   TrackTracker* const track_tracker_;
+  const PacketSource previous_;
 };
 
 }  // namespace perfetto::trace_processor
