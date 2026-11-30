@@ -17,7 +17,7 @@ import type {Engine} from '../../../trace_processor/engine';
 import type {SqlValue} from '../../../trace_processor/query_result';
 import {DataGrid} from '../../../components/widgets/datagrid/datagrid';
 import {SQLDataSource} from '../../../components/widgets/datagrid/sql_data_source';
-import type {Filter} from '../../../components/widgets/datagrid/model';
+import type {Column, Filter} from '../../../components/widgets/datagrid/model';
 import {
   type NavFn,
   sizeRenderer,
@@ -120,6 +120,16 @@ function makeUiSchema(
   };
 }
 
+const INITIAL_COLUMNS: readonly Column[] = [
+  {id: 'cls', field: 'cls'},
+  {id: 'cnt', field: 'cnt'},
+  {id: 'shallow', field: 'shallow'},
+  {id: 'native_shallow', field: 'native_shallow'},
+  {id: 'retained', field: 'retained', sort: 'DESC' as const},
+  {id: 'retained_native', field: 'retained_native'},
+  {id: 'retained_count', field: 'retained_count'},
+];
+
 export function ClassesView({
   attrs: {engine, activeDump},
 }: m.Vnode<ClassesViewAttrs>): m.Component<ClassesViewAttrs> {
@@ -132,6 +142,8 @@ export function ClassesView({
   let alive = true;
   const counter = new RowCounter();
   let filters: Filter[] = [];
+  let quickFilter = '';
+  let visibleFields: readonly string[] = INITIAL_COLUMNS.map((c) => c.field);
 
   async function applyNavFilter(
     engine: Engine,
@@ -176,7 +188,14 @@ export function ClassesView({
         {
           title: rowCountHeading(
             'Classes',
-            counter.use({engine, query, preamble: PREAMBLE, filters}),
+            counter.use({
+              engine,
+              query,
+              preamble: PREAMBLE,
+              filters,
+              quickFilter,
+              quickFilterFields: visibleFields,
+            }),
           ),
           fillHeight: true,
         },
@@ -184,19 +203,18 @@ export function ClassesView({
           schema: makeUiSchema(navigate, potentiallyMergedClasses),
           data: datasource,
           fillHeight: true,
-          initialColumns: [
-            {id: 'cls', field: 'cls'},
-            {id: 'cnt', field: 'cnt'},
-            {id: 'shallow', field: 'shallow'},
-            {id: 'native_shallow', field: 'native_shallow'},
-            {id: 'retained', field: 'retained', sort: 'DESC' as const},
-            {id: 'retained_native', field: 'retained_native'},
-            {id: 'retained_count', field: 'retained_count'},
-          ],
+          initialColumns: INITIAL_COLUMNS,
           filters,
+          enableQuickFilter: true,
           showExportButton: true,
+          onColumnsChanged: (cols) => {
+            visibleFields = cols.map((c) => c.field);
+          },
           onFiltersChanged: (f) => {
             filters = [...f];
+          },
+          onQuickFilterChanged: (q) => {
+            quickFilter = q;
           },
         }),
       );

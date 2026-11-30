@@ -19,7 +19,7 @@ import {DataGrid} from '../../../components/widgets/datagrid/datagrid';
 import {SQLDataSource} from '../../../components/widgets/datagrid/sql_data_source';
 import type {ColumnSchema} from '../../../components/widgets/datagrid/datagrid_schema';
 import {fmtHex} from '../format';
-import type {Filter} from '../../../components/widgets/datagrid/model';
+import type {Column, Filter} from '../../../components/widgets/datagrid/model';
 import {
   type NavFn,
   sizeRenderer,
@@ -170,6 +170,20 @@ function makeUiSchema(
   };
 }
 
+const INITIAL_COLUMNS: readonly Column[] = [
+  {id: 'id', field: 'id'},
+  {id: 'cls', field: 'cls'},
+  {id: 'retained', field: 'retained', sort: 'DESC' as const},
+  {id: 'retained_native', field: 'retained_native'},
+  {id: 'retained_count', field: 'retained_count'},
+  {id: 'self_size', field: 'self_size'},
+  {id: 'native_size', field: 'native_size'},
+  {id: 'reachable_size', field: 'reachable_size'},
+  {id: 'reachable_native', field: 'reachable_native'},
+  {id: 'reachable_count', field: 'reachable_count'},
+  {id: 'heap', field: 'heap'},
+];
+
 export function AllObjectsView({
   attrs: {engine, activeDump},
 }: m.Vnode<AllObjectsViewAttrs>): m.Component<AllObjectsViewAttrs> {
@@ -182,6 +196,8 @@ export function AllObjectsView({
   const counter = new RowCounter();
 
   let filters: Filter[] = [];
+  let quickFilter = '';
+  let visibleFields: readonly string[] = INITIAL_COLUMNS.map((c) => c.field);
 
   function applyNavFilter(
     cls: string | undefined,
@@ -210,6 +226,8 @@ export function AllObjectsView({
         query,
         preamble: SQL_PREAMBLE,
         filters,
+        quickFilter,
+        quickFilterFields: visibleFields,
       });
 
       return m(
@@ -222,23 +240,18 @@ export function AllObjectsView({
           schema: makeUiSchema(navigate, potentiallyMergedClasses),
           data: datasource,
           fillHeight: true,
-          initialColumns: [
-            {id: 'id', field: 'id'},
-            {id: 'cls', field: 'cls'},
-            {id: 'retained', field: 'retained', sort: 'DESC' as const},
-            {id: 'retained_native', field: 'retained_native'},
-            {id: 'retained_count', field: 'retained_count'},
-            {id: 'self_size', field: 'self_size'},
-            {id: 'native_size', field: 'native_size'},
-            {id: 'reachable_size', field: 'reachable_size'},
-            {id: 'reachable_native', field: 'reachable_native'},
-            {id: 'reachable_count', field: 'reachable_count'},
-            {id: 'heap', field: 'heap'},
-          ],
+          initialColumns: INITIAL_COLUMNS,
           filters,
+          enableQuickFilter: true,
           showExportButton: true,
+          onColumnsChanged: (cols) => {
+            visibleFields = cols.map((c) => c.field);
+          },
           onFiltersChanged: (f) => {
             filters = [...f];
+          },
+          onQuickFilterChanged: (q) => {
+            quickFilter = q;
           },
         }),
       );

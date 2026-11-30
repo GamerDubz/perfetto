@@ -17,7 +17,10 @@ import type {SqlValue} from '../../trace_processor/query_result';
 import {NUM} from '../../trace_processor/query_result';
 import type {CellRenderResult} from '../../components/widgets/datagrid/datagrid_schema';
 import type {Filter} from '../../components/widgets/datagrid/model';
-import {filterToSql} from '../../components/widgets/datagrid/sql_utils';
+import {
+  filterToSql,
+  quickFilterToSql,
+} from '../../components/widgets/datagrid/sql_utils';
 import type {Engine} from '../../trace_processor/engine';
 import type {InstanceRow, PathEntry, PrimOrRef} from './types';
 import {fmtSize} from './format';
@@ -270,6 +273,9 @@ export interface RowCountArgs {
   readonly preamble?: string;
   // The grid's current filters.
   readonly filters: readonly Filter[];
+  // Optional DataGrid quick-filter text and visible column fields.
+  readonly quickFilter?: string;
+  readonly quickFilterFields?: readonly string[];
 }
 
 export interface RowCount {
@@ -288,7 +294,14 @@ export class RowCounter {
   private readonly totalMemo = new AsyncMemo<number | undefined>();
   private readonly filteredMemo = new AsyncMemo<number | undefined>();
 
-  use({engine, query, preamble, filters}: RowCountArgs): RowCount {
+  use({
+    engine,
+    query,
+    preamble,
+    filters,
+    quickFilter,
+    quickFilterFields,
+  }: RowCountArgs): RowCount {
     const prefix = preamble ? `${preamble};\n` : '';
     const total = this.totalMemo.use({
       key: {prefix, query},
@@ -296,9 +309,18 @@ export class RowCounter {
         countRows(engine, `${prefix}SELECT COUNT(*) AS cnt FROM (${query})`),
     }).data;
 
-    if (filters.length === 0) return {total};
+    const conditions = filters.map((f) => filterToSql(f, f.field));
+    if (
+      quickFilter !== undefined &&
+      quickFilter !== '' &&
+      quickFilterFields !== undefined &&
+      quickFilterFields.length > 0
+    ) {
+      conditions.push(quickFilterToSql(quickFilter, quickFilterFields));
+    }
+    if (conditions.length === 0) return {total};
 
-    const where = filters.map((f) => filterToSql(f, f.field)).join(' AND ');
+    const where = conditions.join(' AND ');
     const filtered = this.filteredMemo.use({
       key: {prefix, query, where},
       // Keep showing the previous filtered count while the filters change.
