@@ -175,7 +175,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
   private readonly captureSlot = new AsyncMemo<CaptureInfo>();
   private readonly headerMetaSlot = new AsyncMemo<ProcessHeaderMeta>();
   private javaExpanded = true;
-  private nativeExpanded = true;
   private customExpanded = true;
   private pendingSmapsFilter?: string;
   private smapsFilterNonce = 0;
@@ -475,7 +474,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       },
       [
         m('nav.pf-memtree-nav', [
-          // Top-level Overview (Memory Breakdown) & Smaps (VMAs)
+          // Top-level Overview, Smaps (VMAs), and Native Flamegraph
           treeItem({
             guideId: 'memory.nav.overview',
             guideLabel: 'Overview (Memory Breakdown)',
@@ -492,6 +491,15 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             active: activePage === 'smaps',
             muted: !smapsAvailable,
             onclick: () => onNavigatePage('smaps'),
+          }),
+          treeItem({
+            guideId: 'memory.nav.native-flamegraph',
+            guideLabel: 'Native Flamegraph',
+            label: 'Native Flamegraph',
+            icon: 'local_fire_department',
+            active: activePage === 'native-flamegraph',
+            muted: !nativeAvailable,
+            onclick: () => onNavigatePage('native-flamegraph'),
           }),
 
           // Java Branch
@@ -584,46 +592,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
                       }),
                   }),
                 ),
-              ]),
-          ]),
-
-          // Native Branch
-          m('.pf-memtree-group.pf-memtree-group--native', [
-            m(
-              'button.pf-memtree-group__header',
-              {
-                type: 'button',
-                className: classNames(
-                  !nativeAvailable && 'pf-memtree-group__header--muted',
-                ),
-                onclick: () => {
-                  this.nativeExpanded = !this.nativeExpanded;
-                },
-              },
-              [
-                m(Icon, {
-                  icon: this.nativeExpanded ? 'expand_more' : 'chevron_right',
-                  className: 'pf-memtree-group__caret',
-                }),
-                m(Icon, {
-                  icon: 'memory_alt',
-                  className: 'pf-memtree-group__icon',
-                }),
-                m('span.pf-memtree-group__label', 'Native'),
-              ],
-            ),
-            this.nativeExpanded &&
-              m('.pf-memtree-group__children', [
-                treeItem({
-                  guideId: 'memory.nav.native-flamegraph',
-                  guideLabel: 'Native → Flamegraph',
-                  label: 'Flamegraph',
-                  icon: 'local_fire_department',
-                  nested: true,
-                  active: activePage === 'native-flamegraph',
-                  muted: !nativeAvailable,
-                  onclick: () => onNavigatePage('native-flamegraph'),
-                }),
               ]),
           ]),
 
