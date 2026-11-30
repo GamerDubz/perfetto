@@ -40,6 +40,8 @@ const GUIDE_ACTION_SCHEMA = z.discriminatedUnion('type', [
       'smaps',
       'java-hde',
       'native-flamegraph',
+      'native-tree',
+      'native-allocators',
       'custom',
     ]),
     hde_view: z

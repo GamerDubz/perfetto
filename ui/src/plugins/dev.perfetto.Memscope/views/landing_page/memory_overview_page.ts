@@ -175,6 +175,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
   private readonly captureSlot = new AsyncMemo<CaptureInfo>();
   private readonly headerMetaSlot = new AsyncMemo<ProcessHeaderMeta>();
   private javaExpanded = true;
+  private nativeExpanded = true;
   private customExpanded = true;
   private pendingSmapsFilter?: string;
   private smapsFilterNonce = 0;
@@ -485,7 +486,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       },
       [
         m('nav.pf-memtree-nav', [
-          // Top-level Overview, Smaps (VMAs), and Native Flamegraph
+          // Top-level Overview & Smaps (VMAs)
           treeItem({
             guideId: 'memory.nav.overview',
             guideLabel: 'Overview (Memory Breakdown)',
@@ -502,15 +503,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             active: activePage === 'smaps',
             muted: !smapsAvailable,
             onclick: () => onNavigatePage('smaps'),
-          }),
-          treeItem({
-            guideId: 'memory.nav.native-flamegraph',
-            guideLabel: 'Native Flamegraph',
-            label: 'Native Flamegraph',
-            icon: 'local_fire_department',
-            active: activePage === 'native-flamegraph',
-            muted: !nativeAvailable,
-            onclick: () => onNavigatePage('native-flamegraph'),
           }),
 
           // Java Branch
@@ -603,6 +595,66 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
                       }),
                   }),
                 ),
+              ]),
+          ]),
+
+          // Native Branch
+          m('.pf-memtree-group.pf-memtree-group--native', [
+            m(
+              'button.pf-memtree-group__header',
+              {
+                type: 'button',
+                className: classNames(
+                  !nativeAvailable && 'pf-memtree-group__header--muted',
+                ),
+                onclick: () => {
+                  this.nativeExpanded = !this.nativeExpanded;
+                },
+              },
+              [
+                m(Icon, {
+                  icon: this.nativeExpanded ? 'expand_more' : 'chevron_right',
+                  className: 'pf-memtree-group__caret',
+                }),
+                m(Icon, {
+                  icon: 'memory_alt',
+                  className: 'pf-memtree-group__icon',
+                }),
+                m('span.pf-memtree-group__label', 'Native'),
+              ],
+            ),
+            this.nativeExpanded &&
+              m('.pf-memtree-group__children', [
+                treeItem({
+                  guideId: 'memory.nav.native-flamegraph',
+                  guideLabel: 'Native → Flamegraph',
+                  label: 'Flamegraph',
+                  icon: 'local_fire_department',
+                  nested: true,
+                  active: activePage === 'native-flamegraph',
+                  muted: !nativeAvailable,
+                  onclick: () => onNavigatePage('native-flamegraph'),
+                }),
+                treeItem({
+                  guideId: 'memory.nav.native-tree',
+                  guideLabel: 'Native → Allocation Tree',
+                  label: 'Allocation Tree',
+                  icon: 'account_tree',
+                  nested: true,
+                  active: activePage === 'native-tree',
+                  muted: !nativeAvailable,
+                  onclick: () => onNavigatePage('native-tree'),
+                }),
+                treeItem({
+                  guideId: 'memory.nav.native-allocators',
+                  guideLabel: 'Native → Top Allocators',
+                  label: 'Top Allocators',
+                  icon: 'leaderboard',
+                  nested: true,
+                  active: activePage === 'native-allocators',
+                  muted: !nativeAvailable,
+                  onclick: () => onNavigatePage('native-allocators'),
+                }),
               ]),
           ]),
 
@@ -723,9 +775,19 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       onOpenJavaHeap,
     } = opts;
 
-    // Full-height explorer views (HDE views + Native Flamegraph) fill 100% of
-    // the right pane without double scrollbars.
-    if (activePage === 'native-flamegraph') {
+    // Full-height explorer views (HDE views + Native Heap explorer) fill 100%
+    // of the right pane without double scrollbars.
+    if (
+      activePage === 'native-flamegraph' ||
+      activePage === 'native-tree' ||
+      activePage === 'native-allocators'
+    ) {
+      const displayMode =
+        activePage === 'native-tree'
+          ? 'tree'
+          : activePage === 'native-allocators'
+            ? 'flat'
+            : 'flamegraph';
       return m(
         'main.pf-memtree-main.pf-memtree-main--fill',
         m(NativeFlamegraphView, {
@@ -733,6 +795,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
           upid,
           selTs: selection?.sel,
           baseTs: selection?.base,
+          displayMode,
         }),
       );
     }

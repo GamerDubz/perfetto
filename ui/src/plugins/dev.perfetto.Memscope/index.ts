@@ -371,6 +371,12 @@ function parseMemorySubpage(subpage: string | undefined): MemorySubpage {
     if (seg2 === 'flamegraph') {
       return {upid: safeUpid, page: 'native-flamegraph'};
     }
+    if (seg2 === 'tree') {
+      return {upid: safeUpid, page: 'native-tree'};
+    }
+    if (seg2 === 'allocators') {
+      return {upid: safeUpid, page: 'native-allocators'};
+    }
     return {upid: safeUpid, page: 'overview'};
   }
   if (seg1 === 'heap') {

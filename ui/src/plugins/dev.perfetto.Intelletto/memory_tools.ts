@@ -190,7 +190,8 @@ export function registerMemoryTools(
       'Java Memory overview, Bitmaps summary/dimensions, and Native overview), ' +
       '"smaps" (VMAs table), "java-hde" (set hde_view to flamegraph/classes/' +
       'objects/dominators/strings/arrays/bitmaps/callstack/overview), ' +
-      '"native-flamegraph", or "custom" (set dashboard_id).',
+      '"native-flamegraph", "native-tree" (Allocation Tree), ' +
+      '"native-allocators" (Top Allocators), or "custom" (set dashboard_id).',
     mutating: true,
     shape: {
       page: z.enum([
@@ -198,6 +199,8 @@ export function registerMemoryTools(
         'smaps',
         'java-hde',
         'native-flamegraph',
+        'native-tree',
+        'native-allocators',
         'custom',
       ]),
       hde_view: z

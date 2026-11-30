@@ -37,6 +37,7 @@ import {DetailsShell} from '../../../../../widgets/details_shell';
 import {EmptyState} from '../../../../../widgets/empty_state';
 import {
   createDefaultTreeExplorerState,
+  type TreeExplorerDisplayMode,
   type TreeExplorerState,
 } from '../../../../../widgets/tree_explorer';
 
@@ -45,7 +46,14 @@ export interface NativeFlamegraphViewAttrs {
   readonly upid: number;
   readonly selTs?: time;
   readonly baseTs?: time;
+  readonly displayMode?: TreeExplorerDisplayMode;
 }
+
+const DISPLAY_MODE_TITLE: Record<TreeExplorerDisplayMode, string> = {
+  flamegraph: 'Native Heap Flamegraph',
+  tree: 'Native Allocation Tree',
+  flat: 'Top Native Allocators',
+};
 
 const ALL_HEAPS = '__all__';
 
@@ -160,7 +168,7 @@ export class NativeFlamegraphView implements m.ClassComponent<NativeFlamegraphVi
   }
 
   view({attrs}: m.Vnode<NativeFlamegraphViewAttrs>): m.Children {
-    const {trace, upid, selTs, baseTs} = attrs;
+    const {trace, upid, selTs, baseTs, displayMode = 'flamegraph'} = attrs;
     const heaps = this.heapsSlot.use({
       key: {traceId: trace.traceInfo.uuid, upid},
       compute: () => loadNativeHeaps(trace, upid),
@@ -211,7 +219,15 @@ export class NativeFlamegraphView implements m.ClassComponent<NativeFlamegraphVi
     });
 
     if (this.treeState === undefined) {
-      this.treeState = createDefaultTreeExplorerState(fetcher.metrics);
+      this.treeState = {
+        ...createDefaultTreeExplorerState(fetcher.metrics),
+        displayMode,
+      };
+    } else if (this.treeState.displayMode !== displayMode) {
+      this.treeState = {
+        ...this.treeState,
+        displayMode,
+      };
     }
 
     const secOf = (ts: time) =>
@@ -226,7 +242,7 @@ export class NativeFlamegraphView implements m.ClassComponent<NativeFlamegraphVi
     return m(
       DetailsShell,
       {
-        title: 'Native Heap Flamegraph',
+        title: DISPLAY_MODE_TITLE[displayMode],
         description: windowLabel,
         fillHeight: true,
         buttons:
@@ -258,8 +274,9 @@ export class NativeFlamegraphView implements m.ClassComponent<NativeFlamegraphVi
       m(TreeExplorerPanel, {
         fetcher,
         state: this.treeState,
+        hideDisplayModeTabs: true,
         onStateChange: (next) => {
-          this.treeState = next;
+          this.treeState = {...next, displayMode};
         },
       }),
     );

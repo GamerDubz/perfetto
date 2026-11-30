@@ -1297,11 +1297,23 @@ function buildMemTree(
     );
   }
   if (nav?.openPage !== undefined) {
-    nativeActions.push({
-      label: 'Native Flamegraph',
-      icon: 'local_fire_department',
-      onclick: () => nav.openPage?.('native-flamegraph'),
-    });
+    nativeActions.push(
+      {
+        label: 'Native Flamegraph',
+        icon: 'local_fire_department',
+        onclick: () => nav.openPage?.('native-flamegraph'),
+      },
+      {
+        label: 'Allocation Tree',
+        icon: 'account_tree',
+        onclick: () => nav.openPage?.('native-tree'),
+      },
+      {
+        label: 'Top Allocators',
+        icon: 'leaderboard',
+        onclick: () => nav.openPage?.('native-allocators'),
+      },
+    );
   }
 
   const javaActions: SunburstSegmentAction[] = [];

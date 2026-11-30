@@ -46,7 +46,13 @@ export type GuideStepAction =
   | {
       readonly type: 'memory_navigate';
       readonly page:
-        'overview' | 'smaps' | 'java-hde' | 'native-flamegraph' | 'custom';
+        | 'overview'
+        | 'smaps'
+        | 'java-hde'
+        | 'native-flamegraph'
+        | 'native-tree'
+        | 'native-allocators'
+        | 'custom';
       readonly hde_view?:
         | 'flamegraph'
         | 'classes'
