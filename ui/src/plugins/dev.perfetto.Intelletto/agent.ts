@@ -22,11 +22,6 @@ import type {
 } from '../dev.perfetto.Llm/protocol';
 import type {ToolRegistry} from './tools';
 
-// Hard bound on tool-use rounds per user turn. Stops a misbehaving model from
-// looping forever (and caps token spend). Hitting it surfaces to the user
-// rather than failing silently.
-const MAX_ITERATIONS = 50;
-
 // What the UI consumes as a turn streams.
 export type AgentEvent =
   | {readonly type: 'text'; readonly text: string}
@@ -47,7 +42,7 @@ export type AgentEvent =
       readonly outputTokens?: number;
       readonly totalTokens?: number;
     }
-  // A user-facing error (backend failure, iteration cap, no model configured).
+  // A user-facing error (backend failure, no model configured).
   // Distinct from a tool error, which is fed back to the model, not surfaced.
   | {readonly type: 'error'; readonly message: string};
 
@@ -172,9 +167,7 @@ export class Agent {
         : [],
     );
 
-    for (let iter = 0; iter < MAX_ITERATIONS; iter++) {
-      if (signal?.aborted) return;
-
+    while (!signal?.aborted) {
       // Pick up any follow-up the user queued while the loop was running.
       const followUp = dequeueFollowUp?.();
       if (followUp !== undefined) {
@@ -255,13 +248,6 @@ export class Agent {
       this.history.push({role: 'tool-call', calls});
       this.history.push({role: 'tool-result', results});
     }
-
-    yield {
-      type: 'error',
-      message:
-        `Stopped after ${MAX_ITERATIONS} tool-use rounds without a ` +
-        `final answer. Try narrowing the question.`,
-    };
   }
 
   // Execute one tool call. The meta-tools (list_tools / more_tools) are handled
