@@ -15,8 +15,8 @@
 import {z} from 'zod';
 import {Time} from '../../base/time';
 import type {Trace} from '../../public/trace';
-import type {NavView} from '../com.android.HeapDumpExplorer/nav_state';
 import MemscopePlugin from '../dev.perfetto.Memscope';
+import type {HdeNavView} from '../dev.perfetto.Memscope/views/landing_page/workspace_controller';
 import type {ToolRegistry} from './tools';
 import type {GuideStepAction, UiGuideController} from './ui_guide';
 
@@ -108,7 +108,7 @@ export function registerGuideTools(
       case 'memory_navigate':
         await ws.ensureProcs();
         ws.navigateTo(action.page, {
-          hdeView: action.hde_view as NavView | undefined,
+          hdeView: action.hde_view as HdeNavView | undefined,
           dashboardId: action.dashboard_id,
         });
         return;

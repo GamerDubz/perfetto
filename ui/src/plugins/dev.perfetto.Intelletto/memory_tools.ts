@@ -15,13 +15,13 @@
 import {z} from 'zod';
 import {Time} from '../../base/time';
 import type {Trace} from '../../public/trace';
-import type {NavView} from '../com.android.HeapDumpExplorer/nav_state';
 import MemscopePlugin from '../dev.perfetto.Memscope';
 import {
   CUSTOM_WIDGET_SCHEMA,
   DASHBOARD_WIDGET_FORMAT_DOC,
   type WidgetValidationError,
 } from '../dev.perfetto.Memscope/views/landing_page/custom_dashboard';
+import type {HdeNavView} from '../dev.perfetto.Memscope/views/landing_page/workspace_controller';
 import type {ContextRegistry} from './context';
 import type {ToolRegistry} from './tools';
 import type {UiGuideController} from './ui_guide';
@@ -225,7 +225,7 @@ export function registerMemoryTools(
     callback: async ({page, hde_view, dashboard_id}) => {
       await ws.ensureProcs();
       ws.navigateTo(page, {
-        hdeView: hde_view as NavView | undefined,
+        hdeView: hde_view as HdeNavView | undefined,
         dashboardId: dashboard_id,
       });
       const targetId =

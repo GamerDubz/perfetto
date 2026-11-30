@@ -22,6 +22,8 @@ import {Time, type time} from '../../../../base/time';
 import type {Storage, Trace} from '../../../../public/trace';
 import type {NavView} from '../../../com.android.HeapDumpExplorer/nav_state';
 import type {HeapDumpExplorerSession} from '../../../com.android.HeapDumpExplorer/session';
+
+export type HdeNavView = NavView;
 import {
   type CustomDashboardSpec,
   type CustomWidgetSpec,
