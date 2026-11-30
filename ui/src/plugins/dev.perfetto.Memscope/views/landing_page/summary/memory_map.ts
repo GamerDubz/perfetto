@@ -1297,18 +1297,11 @@ function buildMemTree(
     );
   }
   if (nav?.openPage !== undefined) {
-    nativeActions.push(
-      {
-        label: 'Native Flamegraph',
-        icon: 'local_fire_department',
-        onclick: () => nav.openPage?.('native-flamegraph'),
-      },
-      {
-        label: 'Native Overview',
-        icon: 'dashboard',
-        onclick: () => nav.openPage?.('native-overview'),
-      },
-    );
+    nativeActions.push({
+      label: 'Native Flamegraph',
+      icon: 'local_fire_department',
+      onclick: () => nav.openPage?.('native-flamegraph'),
+    });
   }
 
   const javaActions: SunburstSegmentAction[] = [];

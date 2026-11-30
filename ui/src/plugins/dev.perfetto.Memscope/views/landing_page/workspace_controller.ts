@@ -40,12 +40,7 @@ import {
 import {type MemSelection, nearestByTs} from './selection';
 
 export type MemoryTreePage =
-  | 'overview'
-  | 'smaps'
-  | 'java-hde'
-  | 'native-overview'
-  | 'native-flamegraph'
-  | 'custom';
+  'overview' | 'smaps' | 'java-hde' | 'native-flamegraph' | 'custom';
 
 export interface MemoryWorkspaceSnapshot {
   readonly onMemoryPage: boolean;
@@ -94,8 +89,6 @@ export function formatMemorySubpage(
       return `${upid}`;
     case 'smaps':
       return `${upid}/smaps`;
-    case 'native-overview':
-      return `${upid}/native`;
     case 'native-flamegraph':
       return `${upid}/native/flamegraph`;
     case 'java-hde':

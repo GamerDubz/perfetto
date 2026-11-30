@@ -371,7 +371,7 @@ function parseMemorySubpage(subpage: string | undefined): MemorySubpage {
     if (seg2 === 'flamegraph') {
       return {upid: safeUpid, page: 'native-flamegraph'};
     }
-    return {upid: safeUpid, page: 'native-overview'};
+    return {upid: safeUpid, page: 'overview'};
   }
   if (seg1 === 'heap') {
     const rest = parts.slice(2).join('/');

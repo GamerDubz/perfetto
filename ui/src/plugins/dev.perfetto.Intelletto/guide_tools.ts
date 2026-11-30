@@ -39,7 +39,6 @@ const GUIDE_ACTION_SCHEMA = z.discriminatedUnion('type', [
       'overview',
       'smaps',
       'java-hde',
-      'native-overview',
       'native-flamegraph',
       'custom',
     ]),

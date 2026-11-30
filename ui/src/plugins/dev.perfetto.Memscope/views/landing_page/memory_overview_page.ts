@@ -356,6 +356,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
               hdeSubpage,
               procDumps,
               dumpsAvailable,
+              nativeAvailable,
               headerMeta,
               selection: currentSelection,
               onSelectTimeline: handleSelectTimeline,
@@ -614,16 +615,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             this.nativeExpanded &&
               m('.pf-memtree-group__children', [
                 treeItem({
-                  guideId: 'memory.nav.native-overview',
-                  guideLabel: 'Native → Overview',
-                  label: 'Overview',
-                  icon: 'dashboard',
-                  nested: true,
-                  active: activePage === 'native-overview',
-                  muted: !nativeAvailable,
-                  onclick: () => onNavigatePage('native-overview'),
-                }),
-                treeItem({
                   guideId: 'memory.nav.native-flamegraph',
                   guideLabel: 'Native → Flamegraph',
                   label: 'Flamegraph',
@@ -721,6 +712,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
     readonly hdeSubpage?: string;
     readonly procDumps: ReadonlyArray<HeapDump>;
     readonly dumpsAvailable: boolean;
+    readonly nativeAvailable: boolean;
     readonly headerMeta?: ProcessHeaderMeta;
     readonly selection?: MemSelection;
     readonly onSelectTimeline: (selection: MemSelection | undefined) => void;
@@ -744,6 +736,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       hdeSubpage,
       procDumps,
       dumpsAvailable,
+      nativeAvailable,
       headerMeta,
       selection,
       onSelectTimeline,
@@ -794,7 +787,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       );
     }
 
-    // Scrollable panel-based pages: Overview, Smaps, Native Overview, Custom.
+    // Scrollable panel-based pages: Overview, Smaps, Custom.
     return m('main.pf-memtree-main.pf-memtree-main--scroll', [
       activePage === 'overview' &&
         m('.pf-memtree-stack', [
@@ -842,6 +835,14 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
                       )
                   : undefined,
             }),
+          nativeAvailable &&
+            m(NativeSection, {
+              trace,
+              upid,
+              selTs: selection?.sel,
+              baseTs: selection?.base,
+              onOpenFlamegraph: () => onNavigatePage('native-flamegraph'),
+            }),
         ]),
 
       activePage === 'smaps' &&
@@ -855,18 +856,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             hideSnapshotPicker: true,
             initialFilter: this.pendingSmapsFilter,
             filterNonce: this.smapsFilterNonce,
-          }),
-        ),
-
-      activePage === 'native-overview' &&
-        m(
-          '.pf-memtree-stack',
-          m(NativeSection, {
-            trace,
-            upid,
-            selTs: selection?.sel,
-            baseTs: selection?.base,
-            onOpenFlamegraph: () => onNavigatePage('native-flamegraph'),
           }),
         ),
 
