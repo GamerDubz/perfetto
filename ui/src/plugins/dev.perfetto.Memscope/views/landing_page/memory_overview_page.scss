@@ -529,6 +529,24 @@
     font-size: 11px;
     padding-right: 4px;
   }
+
+  &--no-timeline {
+    padding: 8px 14px;
+
+    .pf-memtl-topbar__left {
+      flex: 1 1 auto;
+      max-width: none;
+    }
+
+    .pf-memtl-topbar__right {
+      margin-left: auto;
+      flex-direction: row;
+      align-items: center;
+      gap: 10px;
+      padding-left: 0;
+      border-left: none;
+    }
+  }
 }
 
 .pf-memtl-oome-panel {
@@ -559,6 +577,15 @@
       font-size: 16px;
     }
   }
+}
+
+.pf-memtl-proc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--pf-color-text);
+  font-size: 13px;
 }
 
 .pf-memtl-proc-btn {

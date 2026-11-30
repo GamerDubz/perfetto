@@ -294,8 +294,19 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       }
     };
 
+    const smapsCount =
+      selectedProc?.smapsSnapshots ?? capture?.smaps.samples ?? 0;
+    const javaCount = Math.max(
+      selectedProc?.heapDumps ?? 0,
+      procDumps.length,
+      capture?.dumps ?? 0,
+    );
+    const nativeCount =
+      selectedProc?.nativeDumps ?? capture?.native.samples ?? 0;
+    const totalDumps = smapsCount + javaCount + nativeCount;
+
     const inlineTimeline =
-      validUpid !== undefined && captureError === undefined
+      validUpid !== undefined && captureError === undefined && totalDumps > 1
         ? m(MemoryTimelineHero, {
             trace,
             upid: validUpid,
@@ -891,116 +902,133 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
         ? oomScoreBucket(headerMeta.oomScoreAdj)
         : undefined;
 
-    return m('header.pf-memtl-topbar', [
-      m('.pf-memtl-topbar__left', [
-        m('.pf-memtl-topbar__identity', [
-          m(
-            '.pf-memtl-brand__icon',
-            {title: 'Memory'},
-            m(Icon, {icon: 'memory'}),
-          ),
-          m(
-            PopupMenu,
-            {
-              position: PopupPosition.BottomStart,
-              trigger: m(
-                'button.pf-memtl-proc-btn',
-                {
-                  'type': 'button',
-                  'title': `${procName} (PID ${pid ?? '?'})`,
-                  'data-guide-id': 'memory.process-picker',
-                  'data-guide-label': 'Process switcher',
-                },
+    const hasTimeline = inlineTimeline !== undefined;
+    const canSwitchProc = procs.length > 1;
+
+    return m(
+      'header.pf-memtl-topbar',
+      {className: classNames(!hasTimeline && 'pf-memtl-topbar--no-timeline')},
+      [
+        m('.pf-memtl-topbar__left', [
+          m('.pf-memtl-topbar__identity', [
+            m(
+              '.pf-memtl-brand__icon',
+              {title: 'Memory'},
+              m(Icon, {icon: 'memory'}),
+            ),
+            canSwitchProc
+              ? m(
+                  PopupMenu,
+                  {
+                    position: PopupPosition.BottomStart,
+                    trigger: m(
+                      'button.pf-memtl-proc-btn',
+                      {
+                        'type': 'button',
+                        'title': `${procName} (PID ${pid ?? '?'})`,
+                        'data-guide-id': 'memory.process-picker',
+                        'data-guide-label': 'Process switcher',
+                      },
+                      [
+                        m('span.pf-memtl-proc-btn__name', procName),
+                        pid !== undefined &&
+                          m('span.pf-memtl-proc-btn__pid', `PID ${pid}`),
+                        m(Icon, {
+                          icon: 'arrow_drop_down',
+                          className: 'pf-memtl-proc-btn__caret',
+                        }),
+                      ],
+                    ),
+                  },
+                  procs.map((p) =>
+                    m(MenuItem, {
+                      label: renderProcMenuLabel(p),
+                      active: p.upid === validUpid,
+                      onclick: () => onUpidChange(p.upid),
+                    }),
+                  ),
+                )
+              : m(
+                  '.pf-memtl-proc-label',
+                  {title: `${procName} (PID ${pid ?? '?'})`},
+                  [
+                    m('span.pf-memtl-proc-btn__name', procName),
+                    pid !== undefined &&
+                      m('span.pf-memtl-proc-btn__pid', `PID ${pid}`),
+                  ],
+                ),
+          ]),
+          m('.pf-memtl-topbar__meta-row', [
+            headerMeta?.uptimeNs !== undefined &&
+              m(
+                'span.pf-memtl-topbar__meta',
+                {title: 'Process uptime at heap dump'},
                 [
-                  m('span.pf-memtl-proc-btn__name', procName),
-                  pid !== undefined &&
-                    m('span.pf-memtl-proc-btn__pid', `PID ${pid}`),
-                  m(Icon, {
-                    icon: 'arrow_drop_down',
-                    className: 'pf-memtl-proc-btn__caret',
-                  }),
+                  m(Icon, {icon: 'schedule'}),
+                  formatUptimeShort(headerMeta.uptimeNs),
                 ],
               ),
-            },
-            procs.map((p) =>
-              m(MenuItem, {
-                label: renderProcMenuLabel(p),
-                active: p.upid === validUpid,
-                onclick: () => onUpidChange(p.upid),
-              }),
+            headerMeta?.oomScoreAdj !== undefined &&
+              oomBucket !== undefined &&
+              m(
+                'span.pf-memtl-topbar__meta',
+                {title: `OOM adjustment score: ${headerMeta.oomScoreAdj}`},
+                [
+                  m(
+                    ColorChip,
+                    {color: oomBucket.color},
+                    `${oomBucketLabel(oomBucket)} (${headerMeta.oomScoreAdj})`,
+                  ),
+                ],
+              ),
+            headerMeta?.dmabufRssSize !== undefined &&
+              headerMeta.dmabufRssSize > 0 &&
+              m(
+                'span.pf-memtl-topbar__meta',
+                {title: 'DMA-BUF RSS at heap dump'},
+                [
+                  m(Icon, {icon: 'developer_board'}),
+                  `DMA ${formatBytes(headerMeta.dmabufRssSize)}`,
+                ],
+              ),
+            m(
+              'span.pf-memtl-topbar__trace',
+              {title: trace.traceInfo.traceTitle},
+              `${trace.traceInfo.traceTitle} · ${durationS.toFixed(1)}s`,
             ),
-          ),
+          ]),
         ]),
-        m('.pf-memtl-topbar__meta-row', [
-          headerMeta?.uptimeNs !== undefined &&
-            m(
-              'span.pf-memtl-topbar__meta',
-              {title: 'Process uptime at heap dump'},
-              [
-                m(Icon, {icon: 'schedule'}),
-                formatUptimeShort(headerMeta.uptimeNs),
-              ],
-            ),
-          headerMeta?.oomScoreAdj !== undefined &&
-            oomBucket !== undefined &&
-            m(
-              'span.pf-memtl-topbar__meta',
-              {title: `OOM adjustment score: ${headerMeta.oomScoreAdj}`},
-              [
-                m(
-                  ColorChip,
-                  {color: oomBucket.color},
-                  `${oomBucketLabel(oomBucket)} (${headerMeta.oomScoreAdj})`,
-                ),
-              ],
-            ),
-          headerMeta?.dmabufRssSize !== undefined &&
-            headerMeta.dmabufRssSize > 0 &&
-            m(
-              'span.pf-memtl-topbar__meta',
-              {title: 'DMA-BUF RSS at heap dump'},
-              [
-                m(Icon, {icon: 'developer_board'}),
-                `DMA ${formatBytes(headerMeta.dmabufRssSize)}`,
-              ],
-            ),
+        inlineTimeline !== undefined &&
+          m('.pf-memtl-topbar__timeline', inlineTimeline),
+        m('.pf-memtl-topbar__right', [
           m(
-            'span.pf-memtl-topbar__trace',
-            {title: trace.traceInfo.traceTitle},
-            `${trace.traceInfo.traceTitle} · ${durationS.toFixed(1)}s`,
+            'span',
+            {
+              'data-guide-id': 'memory.open-timeline',
+              'data-guide-label': 'Open main Perfetto timeline',
+            },
+            m(Button, {
+              label: 'Timeline',
+              icon: 'timeline',
+              variant: ButtonVariant.Minimal,
+              compact: true,
+              title: 'Open Perfetto trace timeline',
+              onclick: () => trace.navigate('#!/viewer'),
+            }),
+          ),
+          m(
+            Anchor,
+            {
+              href: trace.policy.bugReportUrl,
+              target: '_blank',
+              icon: Icons.ExternalLink,
+              className: 'pf-memtl-topbar__feedback',
+            },
+            'Feedback',
           ),
         ]),
-      ]),
-      inlineTimeline !== undefined &&
-        m('.pf-memtl-topbar__timeline', inlineTimeline),
-      m('.pf-memtl-topbar__right', [
-        m(
-          'span',
-          {
-            'data-guide-id': 'memory.open-timeline',
-            'data-guide-label': 'Open main Perfetto timeline',
-          },
-          m(Button, {
-            label: 'Timeline',
-            icon: 'timeline',
-            variant: ButtonVariant.Minimal,
-            compact: true,
-            title: 'Open Perfetto trace timeline',
-            onclick: () => trace.navigate('#!/viewer'),
-          }),
-        ),
-        m(
-          Anchor,
-          {
-            href: trace.policy.bugReportUrl,
-            target: '_blank',
-            icon: Icons.ExternalLink,
-            className: 'pf-memtl-topbar__feedback',
-          },
-          'Feedback',
-        ),
-      ]),
-    ]);
+      ],
+    );
   }
 
   private renderOomeBanner(
