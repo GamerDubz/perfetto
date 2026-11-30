@@ -928,128 +928,6 @@ void GpuEventParser::ParseGpuRenderStageEvent(
   }
 }
 
-void GpuEventParser::UpdateVulkanMemoryAllocationCounters(
-    UniquePid upid,
-    const VulkanMemoryEvent::Decoder& event) {
-  switch (event.source()) {
-    case VulkanMemoryEvent::SOURCE_DRIVER: {
-      auto allocation_scope = static_cast<VulkanMemoryEvent::AllocationScope>(
-          event.allocation_scope());
-      if (allocation_scope == VulkanMemoryEvent::SCOPE_UNSPECIFIED) {
-        return;
-      }
-      switch (event.operation()) {
-        case VulkanMemoryEvent::OP_CREATE:
-          vulkan_driver_memory_counters_[allocation_scope] +=
-              event.memory_size();
-          break;
-        case VulkanMemoryEvent::OP_DESTROY:
-          vulkan_driver_memory_counters_[allocation_scope] -=
-              event.memory_size();
-          break;
-        case VulkanMemoryEvent::OP_UNSPECIFIED:
-        case VulkanMemoryEvent::OP_BIND:
-        case VulkanMemoryEvent::OP_DESTROY_BOUND:
-        case VulkanMemoryEvent::OP_ANNOTATIONS:
-          return;
-      }
-      static constexpr auto kBlueprint = tracks::CounterBlueprint(
-          "vulkan_driver_mem", tracks::UnknownUnitBlueprint(),
-          tracks::DimensionBlueprints(
-              tracks::kProcessDimensionBlueprint,
-              tracks::StringDimensionBlueprint("vulkan_allocation_scope")),
-          tracks::FnNameBlueprint([](UniquePid, base::StringView scope) {
-            return base::StackString<1024>("vulkan.mem.driver.scope.%.*s",
-                                           int(scope.size()), scope.data());
-          }));
-      static constexpr std::array kEventScopes = {
-          "UNSPECIFIED", "COMMAND", "OBJECT", "CACHE", "DEVICE", "INSTANCE",
-      };
-      TrackId track = context_->track_tracker->InternTrack(
-          kBlueprint,
-          tracks::Dimensions(upid, kEventScopes[uint32_t(allocation_scope)]));
-      context_->event_tracker->PushCounter(
-          event.timestamp(),
-          static_cast<double>(vulkan_driver_memory_counters_[allocation_scope]),
-          track);
-      break;
-    }
-    case VulkanMemoryEvent::SOURCE_DEVICE_MEMORY: {
-      auto memory_type = static_cast<uint32_t>(event.memory_type());
-      switch (event.operation()) {
-        case VulkanMemoryEvent::OP_CREATE:
-          vulkan_device_memory_counters_allocate_[memory_type] +=
-              event.memory_size();
-          break;
-        case VulkanMemoryEvent::OP_DESTROY:
-          vulkan_device_memory_counters_allocate_[memory_type] -=
-              event.memory_size();
-          break;
-        case VulkanMemoryEvent::OP_UNSPECIFIED:
-        case VulkanMemoryEvent::OP_BIND:
-        case VulkanMemoryEvent::OP_DESTROY_BOUND:
-        case VulkanMemoryEvent::OP_ANNOTATIONS:
-          return;
-      }
-      static constexpr auto kBlueprint = tracks::CounterBlueprint(
-          "vulkan_device_mem_allocation", tracks::UnknownUnitBlueprint(),
-          tracks::DimensionBlueprints(
-              tracks::kProcessDimensionBlueprint,
-              tracks::UintDimensionBlueprint("vulkan_memory_type")),
-          tracks::FnNameBlueprint([](UniquePid, uint32_t type) {
-            return base::StackString<1024>(
-                "vulkan.mem.device.memory.type.%u.allocation", type);
-          }));
-      TrackId track = context_->track_tracker->InternTrack(
-          kBlueprint, tracks::Dimensions(upid, memory_type));
-      context_->event_tracker->PushCounter(
-          event.timestamp(),
-          static_cast<double>(
-              vulkan_device_memory_counters_allocate_[memory_type]),
-          track);
-      break;
-    }
-    case VulkanMemoryEvent::SOURCE_BUFFER:
-    case VulkanMemoryEvent::SOURCE_IMAGE: {
-      auto memory_type = static_cast<uint32_t>(event.memory_type());
-      switch (event.operation()) {
-        case VulkanMemoryEvent::OP_BIND:
-          vulkan_device_memory_counters_bind_[memory_type] +=
-              event.memory_size();
-          break;
-        case VulkanMemoryEvent::OP_DESTROY_BOUND:
-          vulkan_device_memory_counters_bind_[memory_type] -=
-              event.memory_size();
-          break;
-        case VulkanMemoryEvent::OP_UNSPECIFIED:
-        case VulkanMemoryEvent::OP_CREATE:
-        case VulkanMemoryEvent::OP_DESTROY:
-        case VulkanMemoryEvent::OP_ANNOTATIONS:
-          return;
-      }
-      static constexpr auto kBlueprint = tracks::CounterBlueprint(
-          "vulkan_device_mem_bind", tracks::UnknownUnitBlueprint(),
-          tracks::DimensionBlueprints(
-              tracks::kProcessDimensionBlueprint,
-              tracks::UintDimensionBlueprint("vulkan_memory_type")),
-          tracks::FnNameBlueprint([](UniquePid, uint32_t type) {
-            return base::StackString<1024>(
-                "vulkan.mem.device.memory.type.%u.bind", type);
-          }));
-      TrackId track = context_->track_tracker->InternTrack(
-          kBlueprint, tracks::Dimensions(upid, memory_type));
-      context_->event_tracker->PushCounter(
-          event.timestamp(),
-          static_cast<double>(vulkan_device_memory_counters_bind_[memory_type]),
-          track);
-      break;
-    }
-    case VulkanMemoryEvent::SOURCE_UNSPECIFIED:
-    case VulkanMemoryEvent::SOURCE_DEVICE:
-      return;
-  }
-}
-
 void GpuEventParser::ParseVulkanMemoryEvent(
     PacketSequenceStateGeneration* sequence_state,
     ConstBytes blob) {
@@ -1105,14 +983,15 @@ void GpuEventParser::ParseVulkanMemoryEvent(
                 vulkan_memory_event.allocation_scope()));
   }
 
-  UpdateVulkanMemoryAllocationCounters(vulkan_memory_event_row.upid.value(),
-                                       vulkan_memory_event);
-
   auto* allocs = context_->storage->mutable_vulkan_memory_allocations_table();
-  VulkanAllocId id = allocs->Insert(vulkan_memory_event_row).id;
+  auto row_and_id = allocs->Insert(vulkan_memory_event_row);
+
+  int64_t offset = 0;
+  int64_t driver_object_type = 0;
+  StringId annotation_cluster = kNullStringId;
 
   if (vulkan_memory_event.has_annotations()) {
-    auto inserter = context_->args_tracker->AddArgsTo(id);
+    auto inserter = context_->args_tracker->AddArgsTo(row_and_id.id);
 
     for (auto it = vulkan_memory_event.annotations(); it; ++it) {
       protos::pbzero::VulkanMemoryEventAnnotation::Decoder annotation(*it);
@@ -1123,7 +1002,13 @@ void GpuEventParser::ParseVulkanMemoryEvent(
                   sequence_state, static_cast<uint64_t>(annotation.key_iid()));
 
       if (annotation.has_int_value()) {
-        inserter.AddArg(key_id, Variadic::Integer(annotation.int_value()));
+        int64_t val = annotation.int_value();
+        if (key_id == vulkan_memory_tracker_.offset_key_id()) {
+          offset = val;
+        } else if (key_id == vulkan_memory_tracker_.object_type_key_id()) {
+          driver_object_type = val;
+        }
+        inserter.AddArg(key_id, Variadic::Integer(val));
       } else if (annotation.has_double_value()) {
         inserter.AddArg(key_id, Variadic::Real(annotation.double_value()));
       } else if (annotation.has_string_iid()) {
@@ -1132,10 +1017,19 @@ void GpuEventParser::ParseVulkanMemoryEvent(
                 .GetInternedString<InternedData::kVulkanMemoryKeysFieldNumber>(
                     sequence_state,
                     static_cast<uint64_t>(annotation.string_iid()));
-
+        if (key_id == vulkan_memory_tracker_.cluster_key_id()) {
+          annotation_cluster = string_id;
+        }
         inserter.AddArg(key_id, Variadic::String(string_id));
       }
     }
+  }
+
+  StringId cluster = vulkan_memory_tracker_.ProcessMemoryEvent(
+      vulkan_memory_event_row.upid.value(), vulkan_memory_event, offset,
+      driver_object_type, annotation_cluster);
+  if (!cluster.is_null()) {
+    row_and_id.row_reference.set_cluster(cluster);
   }
 }
 

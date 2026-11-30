@@ -1522,6 +1522,11 @@ VULKAN_MEMORY_ALLOCATIONS_TABLE = Table(
         C('object_handle', CppOptional(CppInt64())),
         C('memory_address', CppOptional(CppInt64())),
         C('memory_size', CppOptional(CppInt64())),
+        C(
+            'cluster',
+            CppOptional(CppString()),
+            cpp_access=CppAccess.READ_AND_LOW_PERF_WRITE,
+        ),
         C('scope', CppString()),
     ],
     tabledoc=TableDoc(
@@ -1541,6 +1546,7 @@ VULKAN_MEMORY_ALLOCATIONS_TABLE = Table(
             'object_handle': '''''',
             'memory_address': '''''',
             'memory_size': '''''',
+            'cluster': '''Usage category cluster.''',
             'scope': ''''''
         }))
 

@@ -14351,7 +14351,8 @@ message VulkanMemoryEventAnnotation {
 // types of the memory heaps.
 //
 // Next reserved id: 10 (up to 15).
-// Next id: 21.
+// Next id: 25.
+// Ids 21 and 22 are taken by the offset and tid fields, added separately.
 message VulkanMemoryEvent {
   enum Source {
     SOURCE_UNSPECIFIED = 0;
@@ -14409,6 +14410,12 @@ message VulkanMemoryEvent {
   optional uint32 memory_type = 18;
   optional uint32 heap = 19;
   optional fixed64 object_handle = 20;
+  // VkMemoryPropertyFlags of the VkDeviceMemory allocation on
+  // SOURCE_DEVICE_MEMORY events.
+  optional uint32 memory_property_flags = 23;
+  // VkBufferUsageFlags (SOURCE_BUFFER) or VkImageUsageFlags (SOURCE_IMAGE)
+  // of the resource (or owning resource on SOURCE_DRIVER events).
+  optional uint64 usage_flags = 24;
 }
 
 // End of protos/perfetto/trace/gpu/vulkan_memory_event.proto

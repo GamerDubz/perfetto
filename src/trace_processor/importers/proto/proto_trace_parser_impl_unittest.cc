@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "perfetto/base/status.h"
+#include "perfetto/ext/base/string_utils.h"
 #include "perfetto/ext/base/string_view.h"
 #include "perfetto/protozero/scattered_heap_buffer.h"
 #include "perfetto/trace_processor/basic_types.h"
@@ -67,6 +68,7 @@
 #include "src/trace_processor/storage/trace_storage.h"
 #include "src/trace_processor/tables/log_tables_py.h"
 #include "src/trace_processor/tables/metadata_tables_py.h"
+#include "src/trace_processor/tables/profiler_tables_py.h"
 #include "src/trace_processor/tables/slice_tables_py.h"
 #include "src/trace_processor/tables/track_tables_py.h"
 #include "src/trace_processor/types/trace_processor_context.h"
@@ -95,6 +97,7 @@
 #include "protos/perfetto/trace/ftrace/power.pbzero.h"
 #include "protos/perfetto/trace/ftrace/sched.pbzero.h"
 #include "protos/perfetto/trace/ftrace/task.pbzero.h"
+#include "protos/perfetto/trace/gpu/vulkan_memory_event.pbzero.h"
 #include "protos/perfetto/trace/interned_data/interned_data.pbzero.h"
 #include "protos/perfetto/trace/profiling/profile_common.pbzero.h"
 #include "protos/perfetto/trace/profiling/profile_packet.pbzero.h"
@@ -744,6 +747,372 @@ TEST_F(ProtoTraceParserTest, LoadGpuFreqStats) {
   context_.sorter->ExtractEventsForced();
 
   EXPECT_EQ(context_.storage->track_table().row_count(), 1u);
+}
+
+TEST_F(ProtoTraceParserTest, LoadVulkanMemoryEventClusteringFromFlags) {
+  auto add_event = [&](int64_t ts, auto source, auto op, uint64_t dm,
+                       uint64_t obj, uint64_t size) {
+    auto* packet = trace_->add_packet();
+    packet->set_timestamp(static_cast<uint64_t>(ts));
+    auto* ev = packet->set_vulkan_memory_event();
+    ev->set_source(source);
+    ev->set_operation(op);
+    ev->set_timestamp(ts);
+    ev->set_pid(42);
+    ev->set_device_memory(dm);
+    ev->set_object_handle(obj);
+    ev->set_memory_size(size);
+    return ev;
+  };
+
+  using VME = protos::pbzero::VulkanMemoryEvent;
+  // Block 0x1000: HOST_VISIBLE (0x2)
+  add_event(1000, VME::SOURCE_DEVICE_MEMORY, VME::OP_CREATE, 0x1000, 0x1000,
+            16 * 1024 * 1024)
+      ->set_memory_property_flags(0x2);
+  // Staging buffer (TRANSFER_SRC = 0x1) bound into HOST_VISIBLE block.
+  add_event(1100, VME::SOURCE_BUFFER, VME::OP_BIND, 0x1000, 0x2001, 4096)
+      ->set_usage_flags(0x1);
+  // Geometry buffer (VERTEX_BUFFER | TRANSFER_DST = 0x82) into same block.
+  add_event(1200, VME::SOURCE_BUFFER, VME::OP_BIND, 0x1000, 0x2002, 8192)
+      ->set_usage_flags(0x82);
+  // Block 0x3000: LAZILY_ALLOCATED (0x10)
+  add_event(1300, VME::SOURCE_DEVICE_MEMORY, VME::OP_CREATE, 0x3000, 0x3000,
+            4 * 1024 * 1024)
+      ->set_memory_property_flags(0x10);
+  // Image (COLOR_ATTACHMENT | SAMPLED = 0x14) in lazily allocated block.
+  add_event(1400, VME::SOURCE_IMAGE, VME::OP_BIND, 0x3000, 0x4001,
+            2 * 1024 * 1024)
+      ->set_usage_flags(0x14);
+  // Unattributed driver allocation.
+  add_event(1500, VME::SOURCE_DRIVER, VME::OP_CREATE, 0x9001, 0, 1024);
+
+  EXPECT_CALL(*process_, GetOrCreateProcess(42))
+      .Times(6)
+      .WillRepeatedly(Return(1u));
+
+  Tokenize();
+  context_.sorter->ExtractEventsForced();
+
+  const auto& allocs = context_.storage->vulkan_memory_allocations_table();
+  ASSERT_EQ(allocs.row_count(), 6u);
+  auto cluster_at = [&](uint32_t row) {
+    auto id = allocs[row].cluster();
+    EXPECT_TRUE(id.has_value());
+    return id ? context_.storage->GetString(*id).ToStdString() : "";
+  };
+  EXPECT_EQ(cluster_at(0), "unbound_memory");
+  EXPECT_EQ(cluster_at(1), "staging_transfer");
+  EXPECT_EQ(cluster_at(2), "geometry_mesh");
+  EXPECT_EQ(cluster_at(3), "unbound_memory");
+  EXPECT_EQ(cluster_at(4), "transient_memoryless");
+  EXPECT_EQ(cluster_at(5), "driver");
+}
+
+TEST_F(ProtoTraceParserTest,
+       LoadVulkanMemoryEventLiveHandleReuseResetsLegacyCounters) {
+  auto add_event = [&](int64_t ts, auto source, auto op, uint64_t dm,
+                       uint64_t obj, uint64_t size) {
+    auto* packet = trace_->add_packet();
+    packet->set_timestamp(static_cast<uint64_t>(ts));
+    auto* ev = packet->set_vulkan_memory_event();
+    ev->set_source(source);
+    ev->set_operation(op);
+    ev->set_timestamp(ts);
+    ev->set_pid(42);
+    ev->set_device_memory(dm);
+    ev->set_object_handle(obj);
+    ev->set_memory_size(size);
+    return ev;
+  };
+
+  using VME = protos::pbzero::VulkanMemoryEvent;
+  // Block 0x1000 created on memory_type 1 with 1000 bytes, bound to buffer
+  // 0x2001.
+  add_event(1000, VME::SOURCE_DEVICE_MEMORY, VME::OP_CREATE, 0x1000, 0x1000,
+            1000)
+      ->set_memory_type(1);
+  {
+    auto* ev =
+        add_event(1100, VME::SOURCE_BUFFER, VME::OP_BIND, 0x1000, 0x2001, 400);
+    ev->set_memory_type(1);
+    ev->set_usage_flags(0x80);
+  }
+  // Reusing live handle 0x1000 without OP_DESTROY must retire old block and
+  // its bound buffer across both usage and legacy allocation/bind counters.
+  add_event(1200, VME::SOURCE_DEVICE_MEMORY, VME::OP_CREATE, 0x1000, 0x1000,
+            700)
+      ->set_memory_type(2);
+  // Driver alloc handle 0x9001 created under COMMAND, overwritten under OBJECT.
+  add_event(1300, VME::SOURCE_DRIVER, VME::OP_CREATE, 0x9001, 0, 500)
+      ->set_allocation_scope(VME::SCOPE_COMMAND);
+  add_event(1400, VME::SOURCE_DRIVER, VME::OP_CREATE, 0x9001, 0, 300)
+      ->set_allocation_scope(VME::SCOPE_OBJECT);
+
+  EXPECT_CALL(*process_, GetOrCreateProcess(42))
+      .Times(5)
+      .WillRepeatedly(Return(1u));
+
+  std::vector<std::tuple<int64_t, std::string, double>> counters;
+  ON_CALL(*event_, PushCounter(_, _, _))
+      .WillByDefault([&](int64_t ts, double val, TrackId track_id) {
+        auto name_id = context_.storage->track_table()[track_id.value].name();
+        counters.emplace_back(
+            ts, context_.storage->GetString(name_id).ToStdString(), val);
+        return std::nullopt;
+      });
+
+  Tokenize();
+  context_.sorter->ExtractEventsForced();
+
+  EXPECT_THAT(
+      counters,
+      testing::ElementsAre(
+          std::make_tuple(1000, "vulkan.mem.device.memory.type.1.allocation",
+                          1000.0),
+          std::make_tuple(1000, "vulkan.mem.app.usage.unbound_memory", 1000.0),
+          std::make_tuple(1100, "vulkan.mem.device.memory.type.1.bind", 400.0),
+          std::make_tuple(1100, "vulkan.mem.app.usage.geometry_mesh", 400.0),
+          std::make_tuple(1100, "vulkan.mem.app.usage.unbound_memory", 600.0),
+          std::make_tuple(1200, "vulkan.mem.device.memory.type.1.bind", 0.0),
+          std::make_tuple(1200, "vulkan.mem.device.memory.type.1.allocation",
+                          0.0),
+          std::make_tuple(1200, "vulkan.mem.device.memory.type.2.allocation",
+                          700.0),
+          std::make_tuple(1200, "vulkan.mem.app.usage.unbound_memory", 700.0),
+          std::make_tuple(1200, "vulkan.mem.app.usage.geometry_mesh", 0.0),
+          std::make_tuple(1300, "vulkan.mem.driver.scope.COMMAND", 500.0),
+          std::make_tuple(1300, "vulkan.mem.driver.usage.driver", 500.0),
+          std::make_tuple(1400, "vulkan.mem.driver.scope.COMMAND", 0.0),
+          std::make_tuple(1400, "vulkan.mem.driver.scope.OBJECT", 300.0),
+          std::make_tuple(1400, "vulkan.mem.driver.usage.driver", 300.0)));
+}
+
+TEST_F(ProtoTraceParserTest, LoadVulkanMemoryEventCountersOverlapAndFallback) {
+  auto add_event = [&](int64_t ts, auto source, auto op, uint64_t dm,
+                       uint64_t obj, uint64_t size) {
+    auto* packet = trace_->add_packet();
+    packet->set_timestamp(static_cast<uint64_t>(ts));
+    // Same sequence as the interned annotation keys below.
+    packet->set_trusted_packet_sequence_id(1);
+    auto* ev = packet->set_vulkan_memory_event();
+    ev->set_source(source);
+    ev->set_operation(op);
+    ev->set_timestamp(ts);
+    ev->set_pid(42);
+    ev->set_device_memory(dm);
+    ev->set_object_handle(obj);
+    ev->set_memory_size(size);
+    return ev;
+  };
+
+  using VME = protos::pbzero::VulkanMemoryEvent;
+  // Interned annotation keys/values for legacy fallback & offset/object_type.
+  {
+    auto* pkt = trace_->add_packet();
+    pkt->set_timestamp(900);
+    pkt->set_trusted_packet_sequence_id(1);
+    pkt->set_sequence_flags(1);
+    auto* idata = pkt->set_interned_data();
+    auto* k_off = idata->add_vulkan_memory_keys();
+    k_off->set_iid(1);
+    k_off->set_str("offset");
+    auto* k_obj = idata->add_vulkan_memory_keys();
+    k_obj->set_iid(2);
+    k_obj->set_str("object_type");
+    auto* k_cl = idata->add_vulkan_memory_keys();
+    k_cl->set_iid(3);
+    k_cl->set_str("cluster");
+    auto* v_cl = idata->add_vulkan_memory_keys();
+    v_cl->set_iid(4);
+    v_cl->set_str("geometry_mesh");
+
+    auto* ev = pkt->set_vulkan_memory_event();
+    ev->set_source(VME::SOURCE_DEVICE_MEMORY);
+    ev->set_operation(VME::OP_CREATE);
+    ev->set_timestamp(900);
+    ev->set_pid(42);
+    ev->set_device_memory(0x1000);
+    ev->set_object_handle(0x1000);
+    ev->set_memory_size(1000);
+    ev->set_memory_property_flags(0x2);
+  }
+  // Bind A at [100, 600) (500 bytes, TRANSFER_SRC on HOST_VISIBLE block).
+  {
+    auto* ev =
+        add_event(1000, VME::SOURCE_BUFFER, VME::OP_BIND, 0x1000, 0x2001, 500);
+    ev->set_usage_flags(0x1);
+    auto* ann = ev->add_annotations();
+    ann->set_key_iid(1);
+    ann->set_int_value(100);
+  }
+  // Overlapping Bind B at [300, 800) (500 bytes); union coverage = [100, 800) =
+  // 700, unbound = 300.
+  {
+    auto* ev =
+        add_event(1100, VME::SOURCE_BUFFER, VME::OP_BIND, 0x1000, 0x2002, 500);
+    auto* ann_off = ev->add_annotations();
+    ann_off->set_key_iid(1);
+    ann_off->set_int_value(300);
+    auto* ann_cl = ev->add_annotations();
+    ann_cl->set_key_iid(3);
+    ann_cl->set_string_iid(4);
+  }
+  // Destroy Bind A -> union drops to [300, 800) = 500, unbound rises to 500.
+  add_event(1200, VME::SOURCE_BUFFER, VME::OP_DESTROY_BOUND, 0x1000, 0x2001,
+            500);
+  // Destroy Bind B -> unbound returns to 1000.
+  add_event(1300, VME::SOURCE_BUFFER, VME::OP_DESTROY_BOUND, 0x1000, 0x2002,
+            500);
+  // Re-create same device_memory handle without memory_property_flags; flags
+  // must reset to 0.
+  add_event(1400, VME::SOURCE_DEVICE_MEMORY, VME::OP_CREATE, 0x1000, 0x1000,
+            2000);
+  {
+    auto* ev =
+        add_event(1500, VME::SOURCE_BUFFER, VME::OP_BIND, 0x1000, 0x2003, 256);
+    ev->set_usage_flags(0x1);
+  }
+  // Driver allocation with VK_OBJECT_TYPE_IMAGE (10) and SAMPLED (0x4) ->
+  // static_texture, then destroy.
+  {
+    auto* ev =
+        add_event(1600, VME::SOURCE_DRIVER, VME::OP_CREATE, 0x9001, 0, 2048);
+    ev->set_usage_flags(0x4);
+    auto* ann = ev->add_annotations();
+    ann->set_key_iid(2);
+    ann->set_int_value(10);
+  }
+  add_event(1700, VME::SOURCE_DRIVER, VME::OP_DESTROY, 0x9001, 0, 2048);
+
+  EXPECT_CALL(*process_, GetOrCreateProcess(42))
+      .Times(9)
+      .WillRepeatedly(Return(1u));
+
+  std::vector<std::tuple<int64_t, std::string, double>> counters;
+  ON_CALL(*event_, PushCounter(_, _, _))
+      .WillByDefault([&](int64_t ts, double val, TrackId track_id) {
+        auto name_id = context_.storage->track_table()[track_id.value].name();
+        counters.emplace_back(
+            ts, context_.storage->GetString(name_id).ToStdString(), val);
+        return std::nullopt;
+      });
+
+  Tokenize();
+  context_.sorter->ExtractEventsForced();
+
+  const auto& allocs = context_.storage->vulkan_memory_allocations_table();
+  ASSERT_EQ(allocs.row_count(), 9u);
+  auto cluster_at = [&](uint32_t row) {
+    auto id = allocs[row].cluster();
+    EXPECT_TRUE(id.has_value());
+    return id ? context_.storage->GetString(*id).ToStdString() : "";
+  };
+  EXPECT_EQ(cluster_at(2), "geometry_mesh");
+  EXPECT_EQ(cluster_at(3), "staging_transfer");
+  // Mem flags reset on OP_CREATE reuse: TRANSFER_SRC without HOST_VISIBLE is
+  // general_buffer.
+  EXPECT_EQ(cluster_at(6), "general_buffer");
+  EXPECT_EQ(cluster_at(7), "static_texture");
+  EXPECT_EQ(cluster_at(8), "static_texture");
+
+  EXPECT_THAT(
+      counters,
+      testing::IsSupersetOf({
+          std::make_tuple(900, "vulkan.mem.app.usage.unbound_memory", 1000.0),
+          std::make_tuple(1000, "vulkan.mem.app.usage.staging_transfer", 500.0),
+          std::make_tuple(1000, "vulkan.mem.app.usage.unbound_memory", 500.0),
+          std::make_tuple(1100, "vulkan.mem.app.usage.geometry_mesh", 500.0),
+          std::make_tuple(1100, "vulkan.mem.app.usage.unbound_memory", 300.0),
+          std::make_tuple(1200, "vulkan.mem.app.usage.staging_transfer", 0.0),
+          std::make_tuple(1200, "vulkan.mem.app.usage.unbound_memory", 500.0),
+          std::make_tuple(1300, "vulkan.mem.app.usage.geometry_mesh", 0.0),
+          std::make_tuple(1300, "vulkan.mem.app.usage.unbound_memory", 1000.0),
+          std::make_tuple(1400, "vulkan.mem.app.usage.unbound_memory", 2000.0),
+          std::make_tuple(1500, "vulkan.mem.app.usage.general_buffer", 256.0),
+          std::make_tuple(1500, "vulkan.mem.app.usage.unbound_memory", 1744.0),
+          std::make_tuple(1600, "vulkan.mem.driver.usage.static_texture",
+                          2048.0),
+          std::make_tuple(1700, "vulkan.mem.driver.usage.static_texture", 0.0),
+      }));
+}
+
+TEST_F(ProtoTraceParserTest, LoadVulkanMemoryEventFreedBlockReleasesBindings) {
+  auto add_event = [&](int64_t ts, auto source, auto op, uint64_t dm,
+                       uint64_t obj, uint64_t size) {
+    auto* packet = trace_->add_packet();
+    packet->set_timestamp(static_cast<uint64_t>(ts));
+    auto* ev = packet->set_vulkan_memory_event();
+    ev->set_source(source);
+    ev->set_operation(op);
+    ev->set_timestamp(ts);
+    ev->set_pid(42);
+    ev->set_device_memory(dm);
+    ev->set_object_handle(obj);
+    ev->set_memory_size(size);
+    return ev;
+  };
+
+  using VME = protos::pbzero::VulkanMemoryEvent;
+  add_event(1000, VME::SOURCE_DEVICE_MEMORY, VME::OP_CREATE, 0x1000, 0x1000,
+            1000)
+      ->set_memory_type(1);
+  {
+    auto* ev =
+        add_event(1100, VME::SOURCE_BUFFER, VME::OP_BIND, 0x1000, 0x2001, 400);
+    ev->set_memory_type(1);
+    ev->set_usage_flags(0x80);
+  }
+  // The block is freed while the buffer is still bound to it.
+  add_event(1200, VME::SOURCE_DEVICE_MEMORY, VME::OP_DESTROY, 0x1000, 0x1000,
+            1000)
+      ->set_memory_type(1);
+  // A new block reuses the handle: the old binding must not cover it.
+  add_event(1300, VME::SOURCE_DEVICE_MEMORY, VME::OP_CREATE, 0x1000, 0x1000,
+            1000)
+      ->set_memory_type(1);
+  // Destroying the buffer later must not change the totals again.
+  add_event(1400, VME::SOURCE_BUFFER, VME::OP_DESTROY_BOUND, 0x1000, 0x2001,
+            400)
+      ->set_memory_type(1);
+
+  EXPECT_CALL(*process_, GetOrCreateProcess(42))
+      .Times(5)
+      .WillRepeatedly(Return(1u));
+
+  std::vector<std::tuple<int64_t, std::string, double>> counters;
+  ON_CALL(*event_, PushCounter(_, _, _))
+      .WillByDefault([&](int64_t ts, double val, TrackId track_id) {
+        auto name_id = context_.storage->track_table()[track_id.value].name();
+        auto name = context_.storage->GetString(name_id).ToStdString();
+        if (base::StartsWith(name, "vulkan.mem.app.usage.") ||
+            base::StartsWith(name, "vulkan.mem.device.memory.type.")) {
+          counters.emplace_back(ts, name, val);
+        }
+        return std::nullopt;
+      });
+
+  Tokenize();
+  context_.sorter->ExtractEventsForced();
+
+  EXPECT_THAT(
+      counters,
+      testing::ElementsAre(
+          std::make_tuple(1000, "vulkan.mem.device.memory.type.1.allocation",
+                          1000.0),
+          std::make_tuple(1000, "vulkan.mem.app.usage.unbound_memory", 1000.0),
+          std::make_tuple(1100, "vulkan.mem.device.memory.type.1.bind", 400.0),
+          std::make_tuple(1100, "vulkan.mem.app.usage.geometry_mesh", 400.0),
+          std::make_tuple(1100, "vulkan.mem.app.usage.unbound_memory", 600.0),
+          std::make_tuple(1200, "vulkan.mem.device.memory.type.1.allocation",
+                          0.0),
+          std::make_tuple(1200, "vulkan.mem.device.memory.type.1.bind", 0.0),
+          std::make_tuple(1200, "vulkan.mem.app.usage.unbound_memory", 0.0),
+          std::make_tuple(1200, "vulkan.mem.app.usage.geometry_mesh", 0.0),
+          std::make_tuple(1300, "vulkan.mem.device.memory.type.1.allocation",
+                          1000.0),
+          std::make_tuple(1300, "vulkan.mem.app.usage.unbound_memory",
+                          1000.0)));
 }
 
 TEST_F(ProtoTraceParserTest, LoadMemInfo) {
