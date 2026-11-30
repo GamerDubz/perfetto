@@ -72,8 +72,42 @@
   }
 }
 
-.pf-sunburst__crumb-reset {
+.pf-sunburst__crumb-tail {
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pf-sunburst__crumb-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--pf-color-primary) 35%, transparent);
+  background: color-mix(in srgb, var(--pf-color-primary) 10%, transparent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pf-color-primary);
+  cursor: pointer;
+  transition:
+    background-color 0.1s ease,
+    border-color 0.1s ease;
+
+  .pf-icon {
+    font-size: 13px;
+  }
+
+  &:hover {
+    background: color-mix(in srgb, var(--pf-color-primary) 18%, transparent);
+    border-color: color-mix(in srgb, var(--pf-color-primary) 60%, transparent);
+  }
+}
+
+.pf-sunburst__crumb-reset {
   border: none;
   background: transparent;
   padding: 2px 7px;
@@ -223,11 +257,22 @@
   border-left: 1px solid var(--pf-col-border, var(--pf-color-border));
 }
 
+.pf-sunburst__legend-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+
+  &:hover .pf-sunburst__legend-action {
+    opacity: 1;
+  }
+}
+
 .pf-sunburst__legend-row {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
   padding: 4px 8px;
   border: none;
   border-radius: 5px;
@@ -260,6 +305,36 @@
   &:hover {
     background: var(--pf-col-base, var(--pf-color-background-secondary));
     color: var(--pf-color-text);
+  }
+}
+
+.pf-sunburst__legend-action {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--pf-color-text-muted);
+  opacity: 0.45;
+  cursor: pointer;
+  transition:
+    opacity 0.1s ease,
+    background-color 0.1s ease,
+    color 0.1s ease;
+
+  .pf-icon {
+    font-size: 14px;
+  }
+
+  &:hover {
+    opacity: 1;
+    background: color-mix(in srgb, var(--pf-color-primary) 12%, transparent);
+    color: var(--pf-color-primary);
   }
 }
 

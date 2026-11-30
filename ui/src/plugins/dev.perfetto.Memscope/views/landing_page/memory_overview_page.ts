@@ -176,6 +176,8 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
   private javaExpanded = true;
   private nativeExpanded = true;
   private customExpanded = true;
+  private pendingSmapsFilter?: string;
+  private smapsFilterNonce = 0;
 
   onremove() {
     this.procsSlot.dispose();
@@ -841,7 +843,13 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             upid,
             selTs: selection?.sel,
             baseTs: selection?.base,
-            onInspectSmaps: () => onNavigatePage('smaps'),
+            onInspectSmaps: (filter?: string) => {
+              this.pendingSmapsFilter = filter ?? '';
+              this.smapsFilterNonce++;
+              onNavigatePage('smaps');
+            },
+            onNavigatePage: (page) => onNavigatePage(page),
+            onOpenJavaHeap: procDumps.length > 0 ? onOpenJavaHeap : undefined,
           }),
         ]),
 
@@ -854,6 +862,8 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             selTs: selection?.sel,
             baseTs: selection?.base,
             hideSnapshotPicker: true,
+            initialFilter: this.pendingSmapsFilter,
+            filterNonce: this.smapsFilterNonce,
           }),
         ),
 

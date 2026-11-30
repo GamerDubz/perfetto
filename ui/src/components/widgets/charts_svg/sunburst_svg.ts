@@ -33,6 +33,12 @@ const RING_GAP_PX = 2.5;
 const MIN_LABEL_ANGLE = 0.34;
 const MIN_LABEL_ARC_PX = 48;
 
+export interface SunburstSegmentAction {
+  readonly label: string;
+  readonly icon?: string;
+  readonly onclick: () => void;
+}
+
 export interface SunburstSegment {
   // Optional stable key to disambiguate siblings that share the same display
   // name. Falls back to `name`.
@@ -47,6 +53,10 @@ export interface SunburstSegment {
   // Optional rich tooltip body. When omitted a default tooltip is shown with
   // the name, formatted value, and share of the current root.
   readonly tooltip?: m.Children;
+  // Optional contextual navigation links to drill further into dedicated views
+  // (shown in the breadcrumb bar when zoomed in, on legend rows, and invoked
+  // when clicking a leaf segment).
+  readonly actions?: readonly SunburstSegmentAction[];
 }
 
 export interface SunburstSvgAttrs {
@@ -358,15 +368,29 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
           : 1;
 
     const zoomInto = (pathKeys: readonly string[], seg: SunburstSegment) => {
-      if (zoomable && seg.children.some((c) => c.value > 0)) {
+      const hasChildren = seg.children.some((c) => c.value > 0);
+      if (zoomable && hasChildren) {
         this.zoomPath = [
           ...this.zoomPath.slice(0, trail.length - 1),
           ...pathKeys,
         ];
         this.hoveredId = undefined;
+      } else if (!hasChildren && seg.actions?.[0] !== undefined) {
+        seg.actions[0].onclick();
       }
       onSegmentClick?.(seg);
     };
+
+    // Contextual drill-down page actions for the current zoomed focus node,
+    // falling back to the nearest zoomed ancestor that defines actions.
+    let focusActions: readonly SunburstSegmentAction[] = [];
+    for (let i = trail.length - 1; i >= 1; i--) {
+      const candidate = trail[i]?.actions;
+      if (candidate !== undefined && candidate.length > 0) {
+        focusActions = candidate;
+        break;
+      }
+    }
 
     const stepOut = () => {
       if (!isZoomed) return;
@@ -422,17 +446,34 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
               ],
             );
           }),
-          m(
-            'button.pf-sunburst__crumb-reset',
-            {
-              type: 'button',
-              onclick: () => {
-                this.zoomPath = [];
-                this.hoveredId = undefined;
+          m('.pf-sunburst__crumb-tail', [
+            focusActions.map((act, i) =>
+              m(
+                'button.pf-sunburst__crumb-action',
+                {
+                  key: `${act.label}-${i}`,
+                  type: 'button',
+                  title: act.label,
+                  onclick: act.onclick,
+                },
+                [
+                  m(Icon, {icon: act.icon ?? 'open_in_new'}),
+                  m('span', act.label),
+                ],
+              ),
+            ),
+            m(
+              'button.pf-sunburst__crumb-reset',
+              {
+                type: 'button',
+                onclick: () => {
+                  this.zoomPath = [];
+                  this.hoveredId = undefined;
+                },
               },
-            },
-            'Reset zoom',
-          ),
+              'Reset zoom',
+            ),
+          ]),
         ]),
 
       m('.pf-sunburst__layout', [
@@ -471,6 +512,10 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
                   arc.ancestorIds.has(hoveredArc.id);
                 const canZoom =
                   zoomable && arc.seg.children.some((c) => c.value > 0);
+                const hasLeafAction =
+                  !canZoom &&
+                  arc.seg.actions !== undefined &&
+                  arc.seg.actions.length > 0;
 
                 // Tangential label inside wide-enough wedges
                 const sweep = arc.endAngle - arc.startAngle;
@@ -500,7 +545,9 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
                     class: classNames(
                       isHovered && 'pf-sunburst__slice--hovered',
                       !isRelated && 'pf-sunburst__slice--dimmed',
-                      (canZoom || onSegmentClick !== undefined) &&
+                      (canZoom ||
+                        hasLeafAction ||
+                        onSegmentClick !== undefined) &&
                         'pf-sunburst__slice--clickable',
                       arc.hasHiddenChildren && 'pf-sunburst__slice--has-more',
                     ),
@@ -562,7 +609,13 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
                     {x: cx, y: cy + 22},
                     hoveredArc !== undefined
                       ? `${(centerShare * 100).toFixed(1)}%` +
-                          (hoveredArc.hasHiddenChildren ? ' · click ▸' : '')
+                          (hoveredArc.hasHiddenChildren
+                            ? ' · click ▸'
+                            : !hoveredArc.seg.children.some(
+                                  (c) => c.value > 0,
+                                ) && hoveredArc.seg.actions?.[0] !== undefined
+                              ? ' · open ↗'
+                              : '')
                       : isZoomed
                         ? '← Zoom out'
                         : '100%',
@@ -587,16 +640,12 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
                   hoveredArc.ancestorIds.has(rootArc.id));
               const canZoomRoot =
                 zoomable && rootArc.seg.children.some((c) => c.value > 0);
+              const rootAction = rootArc.seg.actions?.[0];
 
               return m('.pf-sunburst__legend-group', {key: rootArc.id}, [
                 m(
-                  'button.pf-sunburst__legend-row.pf-sunburst__legend-row--parent',
+                  '.pf-sunburst__legend-item',
                   {
-                    type: 'button',
-                    className: classNames(
-                      rootHovered && 'pf-sunburst__legend-row--active',
-                      canZoomRoot && 'pf-sunburst__legend-row--zoomable',
-                    ),
                     onmouseenter: () => {
                       this.hoveredId = rootArc.id;
                     },
@@ -605,37 +654,63 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
                         this.hoveredId = undefined;
                       }
                     },
-                    onclick: () => zoomInto(rootArc.pathKeys, rootArc.seg),
                   },
                   [
-                    m('span.pf-sunburst__swatch', {
-                      style: {background: rootArc.seg.cssColor},
-                    }),
-                    m('span.pf-sunburst__legend-name', rootArc.seg.name),
                     m(
-                      'span.pf-sunburst__legend-bar',
-                      m('span.pf-sunburst__legend-bar-fill', {
-                        style: {
-                          width: `${Math.min(100, Math.max(2, rootArc.shareOfRoot * 100)).toFixed(1)}%`,
-                          background: rootArc.seg.cssColor,
+                      'button.pf-sunburst__legend-row.pf-sunburst__legend-row--parent',
+                      {
+                        type: 'button',
+                        className: classNames(
+                          rootHovered && 'pf-sunburst__legend-row--active',
+                          (canZoomRoot || rootAction !== undefined) &&
+                            'pf-sunburst__legend-row--zoomable',
+                        ),
+                        onclick: () => zoomInto(rootArc.pathKeys, rootArc.seg),
+                      },
+                      [
+                        m('span.pf-sunburst__swatch', {
+                          style: {background: rootArc.seg.cssColor},
+                        }),
+                        m('span.pf-sunburst__legend-name', rootArc.seg.name),
+                        m(
+                          'span.pf-sunburst__legend-bar',
+                          m('span.pf-sunburst__legend-bar-fill', {
+                            style: {
+                              width: `${Math.min(100, Math.max(2, rootArc.shareOfRoot * 100)).toFixed(1)}%`,
+                              background: rootArc.seg.cssColor,
+                            },
+                          }),
+                        ),
+                        m(
+                          'span.pf-sunburst__legend-val',
+                          formatValue(rootArc.seg.value),
+                        ),
+                        rootArc.seg.delta !== undefined &&
+                          m(
+                            'span.pf-sunburst__legend-delta',
+                            rootArc.seg.delta,
+                          ),
+                        m(
+                          'span.pf-sunburst__legend-pct',
+                          `${(rootArc.shareOfRoot * 100).toFixed(1)}%`,
+                        ),
+                        canZoomRoot &&
+                          m(Icon, {
+                            icon: 'chevron_right',
+                            className: 'pf-sunburst__legend-chevron',
+                          }),
+                      ],
+                    ),
+                    rootAction !== undefined &&
+                      m(
+                        'button.pf-sunburst__legend-action',
+                        {
+                          type: 'button',
+                          title: rootAction.label,
+                          onclick: () => rootAction.onclick(),
                         },
-                      }),
-                    ),
-                    m(
-                      'span.pf-sunburst__legend-val',
-                      formatValue(rootArc.seg.value),
-                    ),
-                    rootArc.seg.delta !== undefined &&
-                      m('span.pf-sunburst__legend-delta', rootArc.seg.delta),
-                    m(
-                      'span.pf-sunburst__legend-pct',
-                      `${(rootArc.shareOfRoot * 100).toFixed(1)}%`,
-                    ),
-                    canZoomRoot &&
-                      m(Icon, {
-                        icon: 'chevron_right',
-                        className: 'pf-sunburst__legend-chevron',
-                      }),
+                        m(Icon, {icon: rootAction.icon ?? 'open_in_new'}),
+                      ),
                   ],
                 ),
                 subs.length > 0 &&
@@ -649,15 +724,11 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
                       const canZoomSub =
                         zoomable &&
                         subArc.seg.children.some((c) => c.value > 0);
+                      const subAction = subArc.seg.actions?.[0];
                       return m(
-                        'button.pf-sunburst__legend-row.pf-sunburst__legend-row--child',
+                        '.pf-sunburst__legend-item',
                         {
                           key: subArc.id,
-                          type: 'button',
-                          className: classNames(
-                            subHovered && 'pf-sunburst__legend-row--active',
-                            canZoomSub && 'pf-sunburst__legend-row--zoomable',
-                          ),
                           onmouseenter: () => {
                             this.hoveredId = subArc.id;
                           },
@@ -666,34 +737,61 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
                               this.hoveredId = undefined;
                             }
                           },
-                          onclick: () => zoomInto(subArc.pathKeys, subArc.seg),
                         },
                         [
                           m(
-                            'span.pf-sunburst__swatch.pf-sunburst__swatch--sm',
+                            'button.pf-sunburst__legend-row.pf-sunburst__legend-row--child',
                             {
-                              style: {background: subArc.seg.cssColor},
+                              type: 'button',
+                              className: classNames(
+                                subHovered && 'pf-sunburst__legend-row--active',
+                                (canZoomSub || subAction !== undefined) &&
+                                  'pf-sunburst__legend-row--zoomable',
+                              ),
+                              onclick: () =>
+                                zoomInto(subArc.pathKeys, subArc.seg),
                             },
+                            [
+                              m(
+                                'span.pf-sunburst__swatch.pf-sunburst__swatch--sm',
+                                {
+                                  style: {background: subArc.seg.cssColor},
+                                },
+                              ),
+                              m(
+                                'span.pf-sunburst__legend-name',
+                                subArc.seg.name,
+                              ),
+                              m(
+                                'span.pf-sunburst__legend-val',
+                                formatValue(subArc.seg.value),
+                              ),
+                              subArc.seg.delta !== undefined &&
+                                m(
+                                  'span.pf-sunburst__legend-delta',
+                                  subArc.seg.delta,
+                                ),
+                              m(
+                                'span.pf-sunburst__legend-pct',
+                                `${(subArc.shareOfRoot * 100).toFixed(1)}%`,
+                              ),
+                              canZoomSub &&
+                                m(Icon, {
+                                  icon: 'chevron_right',
+                                  className: 'pf-sunburst__legend-chevron',
+                                }),
+                            ],
                           ),
-                          m('span.pf-sunburst__legend-name', subArc.seg.name),
-                          m(
-                            'span.pf-sunburst__legend-val',
-                            formatValue(subArc.seg.value),
-                          ),
-                          subArc.seg.delta !== undefined &&
+                          subAction !== undefined &&
                             m(
-                              'span.pf-sunburst__legend-delta',
-                              subArc.seg.delta,
+                              'button.pf-sunburst__legend-action',
+                              {
+                                type: 'button',
+                                title: subAction.label,
+                                onclick: () => subAction.onclick(),
+                              },
+                              m(Icon, {icon: subAction.icon ?? 'open_in_new'}),
                             ),
-                          m(
-                            'span.pf-sunburst__legend-pct',
-                            `${(subArc.shareOfRoot * 100).toFixed(1)}%`,
-                          ),
-                          canZoomSub &&
-                            m(Icon, {
-                              icon: 'chevron_right',
-                              className: 'pf-sunburst__legend-chevron',
-                            }),
                         ],
                       );
                     }),
@@ -719,8 +817,17 @@ export class SunburstSvg implements m.ClassComponent<SunburstSvgAttrs> {
                 hoveredArc.shareOfRoot,
                 formatValue,
               ),
-            hoveredArc.hasHiddenChildren &&
-              m('.pf-sunburst-tooltip__hint', 'Click to drill down further'),
+            hoveredArc.hasHiddenChildren
+              ? m('.pf-sunburst-tooltip__hint', 'Click to drill down further')
+              : !hoveredArc.seg.children.some((c) => c.value > 0) &&
+                  hoveredArc.seg.actions?.[0] !== undefined
+                ? m(
+                    '.pf-sunburst-tooltip__hint',
+                    `Click to open: ${hoveredArc.seg.actions[0].label} ↗`,
+                  )
+                : hoveredArc.seg.children.some((c) => c.value > 0) &&
+                  zoomable &&
+                  m('.pf-sunburst-tooltip__hint', 'Click to zoom in'),
           ]),
         ),
     ]);

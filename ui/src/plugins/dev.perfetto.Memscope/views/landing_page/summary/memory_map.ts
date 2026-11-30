@@ -26,6 +26,7 @@ import {Time, type time} from '../../../../../base/time';
 import {
   SunburstSvg,
   type SunburstSegment,
+  type SunburstSegmentAction,
 } from '../../../../../components/widgets/charts_svg/sunburst_svg';
 import type {Trace} from '../../../../../public/trace';
 import {SMAPS_TRACK_KIND} from '../../../../../public/track_kinds';
@@ -41,6 +42,7 @@ import {
   ButtonVariant,
 } from '../../../../../widgets/button';
 import {Intent} from '../../../../../widgets/common';
+import type {NavView} from '../../../../com.android.HeapDumpExplorer/nav_state';
 import {Callout} from '../../../components/callout';
 import {Panel} from '../../../components/panel';
 import {deltaText, formatBytes, formatDelta} from '../mem_format';
@@ -54,6 +56,7 @@ import {
   SMAPS_FILE_BUCKET_CASE_SQL,
   smapsCategoryColor,
 } from '../smaps_categories';
+import type {MemoryTreePage} from '../workspace_controller';
 import {categorizeFrame, extractProcessToken} from './frame_categories';
 
 const TOP_ITEMS = 8;
@@ -218,10 +221,21 @@ interface JavaDomNode {
 interface MemExtras {
   readonly nativeSeen: number; // heapprofd unreleased bytes
   readonly nativeCallsites: readonly NativeCallsiteItem[];
+  readonly javaDumpTs?: time; // nearest heap dump ts for deep links
   readonly javaReachable: number; // reachable Java heap + native registry bytes
   readonly javaDominators: readonly JavaDomNode[];
   readonly javaShallowClasses: readonly JavaShallowClassItem[];
   readonly filePathsByBucket: ReadonlyMap<string, readonly FilePathItem[]>;
+}
+
+interface SunburstDrillNav {
+  readonly openSmaps?: (filter?: string) => void;
+  readonly openPage?: (page: MemoryTreePage) => void;
+  readonly openJavaHeap?: (
+    ts: time,
+    view: NavView,
+    params?: Record<string, unknown>,
+  ) => void;
 }
 
 interface ExtrasPair {
@@ -241,8 +255,16 @@ export interface MemoryMapAttrs {
   // The page-wide selection (by ts). Undefined → latest snapshot.
   readonly selTs?: time;
   readonly baseTs?: time;
-  // Scroll smoothly to the Smaps VMAs section below.
-  readonly onInspectSmaps?: () => void;
+  // Jump to Smaps (VMAs), optionally pre-filtered to a regex/path.
+  readonly onInspectSmaps?: (filter?: string) => void;
+  // Jump to another Memory sidebar page (Java Overview, Bitmaps, Native...).
+  readonly onNavigatePage?: (page: MemoryTreePage) => void;
+  // Deep-link into a Java Heap Dump Explorer view (Objects, Dominators, etc.).
+  readonly onOpenJavaHeap?: (
+    ts: time,
+    view: NavView,
+    params?: Record<string, unknown>,
+  ) => void;
 }
 
 export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
@@ -251,11 +273,13 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
   // Cross-source drill-down data for the selected/baseline snapshot.
   private readonly extrasSlot = new AsyncMemo<ExtrasPair>();
   private javaMode: JavaSunburstMode = 'dominators';
+  private latestAttrs?: MemoryMapAttrs;
   // Cached built tree so hover-driven redraws don't rebuild the hierarchy.
   private cachedExtrasPair?: ExtrasPair;
   private cachedJavaMode?: JavaSunburstMode;
   private cachedSnapTs?: time;
   private cachedBaseTs?: time;
+  private cachedHasJavaHeap = false;
   private cachedTree?: SunburstSegment;
 
   onremove() {
@@ -264,6 +288,7 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
   }
 
   view({attrs}: m.Vnode<MemoryMapAttrs>): m.Children {
+    this.latestAttrs = attrs;
     const {trace, upid, selTs, baseTs} = attrs;
     const data = this.slot.use({
       key: {traceId: trace.traceInfo.uuid, upid},
@@ -315,6 +340,7 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
       retainOn: ['sel', 'base'],
     }).data;
 
+    const hasJavaHeap = attrs.onOpenJavaHeap !== undefined;
     let tree: SunburstSegment | undefined;
     if (extrasPair !== undefined) {
       if (
@@ -322,8 +348,24 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
         this.cachedJavaMode !== this.javaMode ||
         this.cachedSnapTs !== snap.ts ||
         this.cachedBaseTs !== base?.ts ||
+        this.cachedHasJavaHeap !== hasJavaHeap ||
         this.cachedTree === undefined
       ) {
+        const drillNav: SunburstDrillNav = {
+          openSmaps:
+            attrs.onInspectSmaps !== undefined
+              ? (filter?: string) => this.latestAttrs?.onInspectSmaps?.(filter)
+              : undefined,
+          openPage:
+            attrs.onNavigatePage !== undefined
+              ? (page: MemoryTreePage) =>
+                  this.latestAttrs?.onNavigatePage?.(page)
+              : undefined,
+          openJavaHeap: hasJavaHeap
+            ? (ts, view, params) =>
+                this.latestAttrs?.onOpenJavaHeap?.(ts, view, params)
+            : undefined,
+        };
         const baseByPath =
           base !== undefined && extrasPair.base !== undefined
             ? flattenMemTree(
@@ -337,11 +379,13 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
           extrasPair.sel,
           this.javaMode,
           baseByPath,
+          drillNav,
         );
         this.cachedExtrasPair = extrasPair;
         this.cachedJavaMode = this.javaMode;
         this.cachedSnapTs = snap.ts;
         this.cachedBaseTs = base?.ts;
+        this.cachedHasJavaHeap = hasJavaHeap;
       }
       tree = this.cachedTree;
     }
@@ -414,7 +458,7 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
               icon: 'table_rows',
               variant: ButtonVariant.Outlined,
               compact: true,
-              onclick: attrs.onInspectSmaps,
+              onclick: () => attrs.onInspectSmaps?.(),
             }),
           showInTimelineLink(trace, smapsTrackNode?.uri, snap.eventId),
         ],
@@ -839,6 +883,7 @@ async function loadExtras(
 
   // 3. Nearest Java heap dump reachable total + shallow classes + 3-level
   // dominator tree (disjoint retained-size hierarchy).
+  let javaDumpTs: time | undefined;
   let javaReachable = 0;
   const javaShallowClasses: JavaShallowClassItem[] = [];
   const javaDominators: JavaDomNode[] = [];
@@ -859,6 +904,7 @@ async function loadExtras(
     const javaIt = javaRes.iter({dump_ts: LONG, reachable: NUM});
     if (javaIt.valid()) {
       const dumpTs = javaIt.dump_ts;
+      javaDumpTs = Time.fromRaw(dumpTs);
       javaReachable = Math.max(0, javaIt.reachable);
 
       if (javaReachable > 0) {
@@ -1114,12 +1160,24 @@ async function loadExtras(
   return {
     nativeSeen,
     nativeCallsites,
+    javaDumpTs,
     javaReachable,
     javaDominators,
     javaShallowClasses,
     filePathsByBucket,
   };
 }
+
+function escapeRegexLiteral(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const FILE_BUCKET_SMAPS_FILTERS: Record<string, string> = {
+  so: '\\.so($|\\.)',
+  java_code: '\\.(jar|dex|oat|odex|vdex|art)$',
+  resources: '\\.(apk|ttf|otf|dat)$',
+  other_file: '^/',
+};
 
 // Builds the nested region tree for one snapshot, shaped for SunburstSvg:
 //   root        → File-backed / Anonymous / Graphics / Other
@@ -1134,6 +1192,7 @@ function buildMemTree(
   extras: MemExtras,
   javaMode: JavaSunburstMode,
   baseByPath?: ReadonlyMap<string, number>,
+  nav?: SunburstDrillNav,
 ): SunburstSegment {
   const get = (key: string) => snap.byCategory.get(key);
   const resSwap = (r?: CategoryBytes) => (r ? r.rss + r.swap : 0);
@@ -1173,6 +1232,7 @@ function buildMemTree(
     readonly color: string;
     readonly children?: SunburstSegment[];
     readonly extraTip?: m.Children;
+    readonly actions?: readonly SunburstSegmentAction[];
   }): SunburstSegment => {
     const share = total > 0 ? ((opts.bytes / total) * 100).toFixed(1) : '0';
     const tip: m.Children = [
@@ -1208,7 +1268,125 @@ function buildMemTree(
       children: opts.children ?? [],
       delta,
       tooltip: tip,
+      ...(opts.actions !== undefined && opts.actions.length > 0
+        ? {actions: opts.actions}
+        : {}),
     };
+  };
+
+  // Contextual drill-further actions linking sunburst regions to full pages.
+  const smapsAction = (
+    label: string,
+    filter?: string,
+  ): SunburstSegmentAction[] =>
+    nav?.openSmaps !== undefined
+      ? [
+          {
+            label,
+            icon: 'table_rows',
+            onclick: () => nav.openSmaps?.(filter),
+          },
+        ]
+      : [];
+
+  const nativeSmapsFilter = 'scudo|libc_malloc|jemalloc|GWP-ASan|^\\[heap\\]$';
+  const nativeActions: SunburstSegmentAction[] = [];
+  if (extras.nativeSeen === 0) {
+    nativeActions.push(
+      ...smapsAction('Native VMAs in Smaps', nativeSmapsFilter),
+    );
+  }
+  if (nav?.openPage !== undefined) {
+    nativeActions.push(
+      {
+        label: 'Native Flamegraph',
+        icon: 'local_fire_department',
+        onclick: () => nav.openPage?.('native-flamegraph'),
+      },
+      {
+        label: 'Native Overview',
+        icon: 'dashboard',
+        onclick: () => nav.openPage?.('native-overview'),
+      },
+    );
+  }
+
+  const javaActions: SunburstSegmentAction[] = [];
+  if (nav?.openPage !== undefined) {
+    javaActions.push({
+      label: 'Java Overview',
+      icon: 'dashboard',
+      onclick: () => nav.openPage?.('java-overview'),
+    });
+  }
+  if (nav?.openJavaHeap !== undefined && extras.javaDumpTs !== undefined) {
+    const jTs = extras.javaDumpTs;
+    javaActions.push(
+      {
+        label: 'Java Flamegraph',
+        icon: 'local_fire_department',
+        onclick: () => nav.openJavaHeap?.(jTs, 'flamegraph'),
+      },
+      {
+        label: 'Dominators',
+        icon: 'account_tree',
+        onclick: () => nav.openJavaHeap?.(jTs, 'dominators'),
+      },
+      {
+        label: 'Classes',
+        icon: 'category',
+        onclick: () => nav.openJavaHeap?.(jTs, 'classes'),
+      },
+    );
+  } else {
+    javaActions.push(...smapsAction('Java VMAs in Smaps', 'dalvik'));
+  }
+
+  const javaClassActions = (clsName: string): SunburstSegmentAction[] => {
+    const out: SunburstSegmentAction[] = [];
+    const shortName = formatJavaLabel(clsName);
+    const jTs = extras.javaDumpTs;
+    if (clsName === 'android.graphics.Bitmap' && nav?.openPage !== undefined) {
+      out.push({
+        label: 'Java Bitmaps',
+        icon: 'photo_library',
+        onclick: () => nav.openPage?.('java-bitmaps'),
+      });
+    }
+    if (nav?.openJavaHeap !== undefined && jTs !== undefined) {
+      if (clsName === 'java.lang.String') {
+        out.push({
+          label: 'Java Strings',
+          icon: 'text_fields',
+          onclick: () => nav.openJavaHeap?.(jTs, 'strings'),
+        });
+      }
+      out.push({
+        label: `Inspect ${shortName} objects`,
+        icon: 'data_object',
+        onclick: () => nav.openJavaHeap?.(jTs, 'objects', {cls: clsName}),
+      });
+      if (clsName.endsWith('[]')) {
+        out.push({
+          label: 'Java Arrays',
+          icon: 'view_array',
+          onclick: () => nav.openJavaHeap?.(jTs, 'arrays'),
+        });
+      } else {
+        out.push({
+          label: 'Dominators',
+          icon: 'account_tree',
+          onclick: () => nav.openJavaHeap?.(jTs, 'dominators'),
+        });
+      }
+    } else if (nav?.openPage !== undefined) {
+      out.push({
+        label: 'Java Overview',
+        icon: 'dashboard',
+        onclick: () => nav.openPage?.('java-overview'),
+      });
+    }
+    return out;
   };
 
   // File-backed level 2 (buckets) + level 3 (top mapped paths per bucket).
@@ -1251,6 +1429,10 @@ function buildMemTree(
           tooltipTitle: item.path,
           bytes: scaled,
           color: FILE_PALETTE[j % FILE_PALETTE.length] ?? b.color,
+          actions: smapsAction(
+            `Inspect ${label} in Smaps`,
+            escapeRegexLiteral(item.path),
+          ),
         }),
       );
     }
@@ -1262,6 +1444,10 @@ function buildMemTree(
           label: 'Other files',
           bytes: rem,
           color: FILE_OTHER_COLOR,
+          actions: smapsAction(
+            `Inspect ${b.label} in Smaps`,
+            FILE_BUCKET_SMAPS_FILTERS[b.key],
+          ),
         }),
       );
     }
@@ -1272,6 +1458,10 @@ function buildMemTree(
       bytes: targetBytes,
       color: b.color,
       children: pathSegs,
+      actions: smapsAction(
+        `Inspect ${b.label} in Smaps`,
+        FILE_BUCKET_SMAPS_FILTERS[b.key],
+      ),
     });
   }).filter((s) => s.value > 0);
 
@@ -1313,6 +1503,7 @@ function buildMemTree(
           bytes: scaled,
           color: NATIVE_PALETTE[i % NATIVE_PALETTE.length] ?? nativeColor,
           extraTip,
+          actions: nativeActions,
         }),
       );
     }
@@ -1328,6 +1519,7 @@ function buildMemTree(
             '.pf-sunburst-tooltip__desc',
             'Remaining unreleased native allocations beyond the top callsites.',
           ),
+          actions: nativeActions,
         }),
       );
     }
@@ -1351,6 +1543,7 @@ function buildMemTree(
       parentTargetBytes: number,
       parentSelfBytes: number,
       depth: number,
+      parentCls?: string,
     ): SunburstSegment[] => {
       if (nodes.length === 0 || parentTargetBytes <= 0) return [];
       const rawChildrenSum = nodes.reduce((s, n) => s + n.bytes, 0);
@@ -1381,6 +1574,7 @@ function buildMemTree(
                 scaledBytes,
                 scaledSelf,
                 depth + 1,
+                node.cls,
               )
             : [];
         const extraTip: m.Children = [
@@ -1408,6 +1602,7 @@ function buildMemTree(
               javaColor,
             children,
             extraTip,
+            actions: javaClassActions(node.cls),
           }),
         );
       }
@@ -1431,6 +1626,10 @@ function buildMemTree(
               '.pf-sunburst-tooltip__desc',
               'Shallow + registered native bytes of the parent object(s) themselves.',
             ),
+            actions:
+              parentCls !== undefined
+                ? javaClassActions(parentCls)
+                : javaActions,
           }),
         );
       }
@@ -1450,6 +1649,7 @@ function buildMemTree(
                 ? 'Remaining root dominators (and weak-only reachable objects) beyond the top entries.'
                 : 'Remaining dominated descendants (plus small self size) beyond the top child classes.',
             ),
+            actions: javaActions,
           }),
         );
       }
@@ -1509,6 +1709,7 @@ function buildMemTree(
           bytes: scaled,
           color: JAVA_PALETTE[i % JAVA_PALETTE.length] ?? javaColor,
           extraTip,
+          actions: javaClassActions(cls.typeName),
         }),
       );
     }
@@ -1524,6 +1725,7 @@ function buildMemTree(
             '.pf-sunburst-tooltip__desc',
             'Remaining reachable Java classes beyond the top shallow-size entries.',
           ),
+          actions: javaActions,
         }),
       );
     }
@@ -1535,6 +1737,7 @@ function buildMemTree(
       label: 'Native',
       bytes: nativeBytes,
       color: nativeColor,
+      actions: nativeActions,
       children: [
         seg({
           path: nativeSeenPath,
@@ -1542,12 +1745,17 @@ function buildMemTree(
           bytes: nativeSeen,
           color: nativeColor,
           children: nativeCallsiteSegs,
+          actions: nativeActions,
         }),
         seg({
           path: 'Anonymous/Native/Allocator overhead',
           label: 'Allocator overhead',
           bytes: nativeBytes - nativeSeen,
           color: MEMMAP_LIGHTEN[nativeColor] ?? nativeColor,
+          actions: [
+            ...smapsAction('Native arenas in Smaps', nativeSmapsFilter),
+            ...(extras.nativeSeen > 0 ? nativeActions : []),
+          ],
         }),
       ].filter((s) => s.value > 0),
     }),
@@ -1556,6 +1764,7 @@ function buildMemTree(
       label: 'Java',
       bytes: javaBytes,
       color: javaColor,
+      actions: javaActions,
       children: [
         seg({
           path: javaReachPath,
@@ -1563,12 +1772,14 @@ function buildMemTree(
           bytes: javaReachable,
           color: javaColor,
           children: javaReachChildren,
+          actions: javaActions,
         }),
         seg({
           path: 'Anonymous/Java/Unreachable / other',
           label: 'Unreachable / other',
           bytes: javaBytes - javaReachable,
           color: MEMMAP_LIGHTEN[javaColor] ?? javaColor,
+          actions: javaActions,
         }),
       ].filter((s) => s.value > 0),
     }),
@@ -1577,12 +1788,17 @@ function buildMemTree(
       label: 'Thread stacks',
       bytes: stackBytes,
       color: smapsCategoryColor('stack'),
+      actions: smapsAction(
+        'Inspect thread stacks in Smaps',
+        '^\\[stack\\]$|^\\[anon:stack',
+      ),
     }),
     seg({
       path: 'Anonymous/Other anon',
       label: 'Other anon',
       bytes: otherAnon,
       color: smapsCategoryColor('other'),
+      actions: smapsAction('Open Smaps (VMAs)'),
     }),
   ].filter((s) => s.value > 0);
 
@@ -1593,6 +1809,7 @@ function buildMemTree(
       bytes: fileBytes,
       color: smapsCategoryColor('file'),
       children: fileChildren,
+      actions: smapsAction('Inspect files in Smaps', '^/'),
     }),
     seg({
       path: 'Anonymous',
@@ -1600,18 +1817,24 @@ function buildMemTree(
       bytes: anonBytes,
       color: smapsCategoryColor('native'),
       children: anonChildren,
+      actions: smapsAction('Open Smaps (VMAs)'),
     }),
     seg({
       path: 'Graphics',
       label: 'Graphics',
       bytes: graphicsBytes,
       color: smapsCategoryColor('graphics'),
+      actions: smapsAction(
+        'Inspect GPU / DMA-BUF in Smaps',
+        '^/dev/(kgsl|mali|dri)|dmabuf',
+      ),
     }),
     seg({
       path: 'Other',
       label: 'Other',
       bytes: otherNonAnon,
       color: smapsCategoryColor('other'),
+      actions: smapsAction('Open Smaps (VMAs)'),
     }),
   ].filter((s) => s.value > 0);
 

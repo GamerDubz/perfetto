@@ -230,6 +230,9 @@ export interface SmapsDetailAttrs {
   readonly selTs?: time;
   readonly baseTs?: time;
   readonly hideSnapshotPicker?: boolean;
+  // Optional pre-populated regex filter when deep-linking from the sunburst.
+  readonly initialFilter?: string;
+  readonly filterNonce?: number;
 }
 
 interface MergedPathRow {
@@ -245,6 +248,7 @@ export class SmapsDetail implements m.ClassComponent<SmapsDetailAttrs> {
   private smapsFlat = false;
   private smapsAllCols = false;
   private smapsFilter = '';
+  private lastFilterNonce?: number;
   private selectedTs?: bigint;
   private readonly collapsed = new Set<string>();
 
@@ -255,7 +259,23 @@ export class SmapsDetail implements m.ClassComponent<SmapsDetailAttrs> {
   }
 
   view({attrs}: m.Vnode<SmapsDetailAttrs>): m.Children {
-    const {trace, upid, selTs, baseTs, hideSnapshotPicker = false} = attrs;
+    const {
+      trace,
+      upid,
+      selTs,
+      baseTs,
+      hideSnapshotPicker = false,
+      initialFilter,
+      filterNonce,
+    } = attrs;
+    if (
+      initialFilter !== undefined &&
+      filterNonce !== undefined &&
+      filterNonce !== this.lastFilterNonce
+    ) {
+      this.smapsFilter = initialFilter;
+      this.lastFilterNonce = filterNonce;
+    }
     const snapshots =
       this.snapshotsSlot.use({
         key: {traceId: trace.traceInfo.uuid, upid},
