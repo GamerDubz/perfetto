@@ -1312,13 +1312,6 @@ function buildMemTree(
   }
 
   const javaActions: SunburstSegmentAction[] = [];
-  if (nav?.openPage !== undefined) {
-    javaActions.push({
-      label: 'Java Overview',
-      icon: 'dashboard',
-      onclick: () => nav.openPage?.('java-overview'),
-    });
-  }
   if (nav?.openJavaHeap !== undefined && extras.javaDumpTs !== undefined) {
     const jTs = extras.javaDumpTs;
     javaActions.push(
@@ -1346,14 +1339,14 @@ function buildMemTree(
     const out: SunburstSegmentAction[] = [];
     const shortName = formatJavaLabel(clsName);
     const jTs = extras.javaDumpTs;
-    if (clsName === 'android.graphics.Bitmap' && nav?.openPage !== undefined) {
-      out.push({
-        label: 'Java Bitmaps',
-        icon: 'photo_library',
-        onclick: () => nav.openPage?.('java-bitmaps'),
-      });
-    }
     if (nav?.openJavaHeap !== undefined && jTs !== undefined) {
+      if (clsName === 'android.graphics.Bitmap') {
+        out.push({
+          label: 'Java Bitmaps',
+          icon: 'photo_library',
+          onclick: () => nav.openJavaHeap?.(jTs, 'bitmaps'),
+        });
+      }
       if (clsName === 'java.lang.String') {
         out.push({
           label: 'Java Strings',
@@ -1379,12 +1372,6 @@ function buildMemTree(
           onclick: () => nav.openJavaHeap?.(jTs, 'dominators'),
         });
       }
-    } else if (nav?.openPage !== undefined) {
-      out.push({
-        label: 'Java Overview',
-        icon: 'dashboard',
-        onclick: () => nav.openPage?.('java-overview'),
-      });
     }
     return out;
   };

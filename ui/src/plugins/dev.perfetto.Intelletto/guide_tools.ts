@@ -38,8 +38,6 @@ const GUIDE_ACTION_SCHEMA = z.discriminatedUnion('type', [
     page: z.enum([
       'overview',
       'smaps',
-      'java-overview',
-      'java-bitmaps',
       'java-hde',
       'native-overview',
       'native-flamegraph',

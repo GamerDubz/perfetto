@@ -36,6 +36,7 @@ import {Callout} from '../../../components/callout';
 import {Anchor} from '../../../../../widgets/anchor';
 import {Button, ButtonVariant} from '../../../../../widgets/button';
 import {Intent} from '../../../../../widgets/common';
+import {Icon} from '../../../../../widgets/icon';
 import {
   deltaText,
   formatBytes,
@@ -51,6 +52,7 @@ import {
   loadingPanel,
   shortClassName,
   topTable,
+  type TopTableRow,
 } from '../section_widgets';
 import {ProgressBar} from '../../../components/progress_bar';
 import {Stack} from '../../../../../widgets/stack';
@@ -262,15 +264,23 @@ function groupByDims(
   return byDims;
 }
 
+export interface BitmapsGalleryFilter {
+  readonly filterKey?: string;
+  readonly dimensions?: string;
+}
+
 export interface BitmapsSectionAttrs {
   readonly trace: Trace;
   readonly upid: number;
   // The page-wide selection (by ts). Undefined → latest dump.
   readonly selTs?: time;
   readonly baseTs?: time;
-  // Jump to the inline Java Heap Explorer section on Bitmaps (optionally
-  // filtered to a duplicate-pixel group key).
-  readonly onOpenBitmapsGallery?: (ts: time, filterKey?: string) => void;
+  // Jump to the Java → Bitmaps view (optionally filtered to specific
+  // dimensions or a duplicate-pixel group key).
+  readonly onOpenBitmapsGallery?: (
+    ts: time,
+    filter?: BitmapsGalleryFilter,
+  ) => void;
 }
 
 export class BitmapsSection implements m.ClassComponent<BitmapsSectionAttrs> {
@@ -414,35 +424,60 @@ export class BitmapsSection implements m.ClassComponent<BitmapsSectionAttrs> {
             'counts and sizes are available.',
         ];
 
-    const dimRows = (list: {key: string; count: number; bytes: number}[]) =>
+    const onOpenGallery = attrs.onOpenBitmapsGallery;
+    const dimLinkCell = (label: string): m.Children =>
+      onOpenGallery !== undefined
+        ? m('span.pf-memscope-table__linkcell', [
+            label,
+            m(Icon, {
+              icon: 'open_in_new',
+              className: 'pf-memscope-table__linkicon',
+            }),
+          ])
+        : label;
+
+    const dimRows = (
+      list: {key: string; count: number; bytes: number}[],
+    ): TopTableRow[] =>
       list.slice(0, 5).map((d) => {
         const base = byDimsBase?.get(d.key);
         const shareFrac = totalBytes > 0 ? d.bytes / totalBytes : 0;
         const baseShareFrac =
           base !== undefined && baseBytes > 0 ? base.bytes / baseBytes : 0;
-        return [
-          d.key,
-          deltaCell(
-            d.count.toLocaleString(),
-            base !== undefined ? d.count - base.count : undefined,
-            comparing,
-            formatCountDelta,
-          ),
-          deltaCell(
-            formatBytes(d.bytes),
-            base !== undefined ? d.bytes - base.bytes : undefined,
-            comparing,
-          ),
-          // Share of all bitmap bytes, with the change in share (percentage
-          // points, this snapshot's total vs the baseline's) below in diff mode.
-          deltaCell(
-            m(ProgressBar, {pct: shareFrac * 100}),
-            comparing ? (shareFrac - baseShareFrac) * 100 : undefined,
-            comparing,
-            (n) =>
-              n === 0 ? '±0 pts' : `${n > 0 ? '+' : ''}${n.toFixed(1)} pts`,
-          ),
-        ];
+        const targetDim = d.key === 'unknown' ? '0\u00d70' : d.key;
+        return {
+          title:
+            onOpenGallery !== undefined
+              ? `Inspect ${d.count.toLocaleString()} ${d.key} bitmap${d.count === 1 ? '' : 's'} in Java → Bitmaps`
+              : undefined,
+          onclick:
+            onOpenGallery !== undefined
+              ? () => onOpenGallery(cur.ts, {dimensions: targetDim})
+              : undefined,
+          cells: [
+            dimLinkCell(d.key),
+            deltaCell(
+              d.count.toLocaleString(),
+              base !== undefined ? d.count - base.count : undefined,
+              comparing,
+              formatCountDelta,
+            ),
+            deltaCell(
+              formatBytes(d.bytes),
+              base !== undefined ? d.bytes - base.bytes : undefined,
+              comparing,
+            ),
+            // Share of all bitmap bytes, with the change in share (percentage
+            // points, this snapshot's total vs the baseline's) below in diff mode.
+            deltaCell(
+              m(ProgressBar, {pct: shareFrac * 100}),
+              comparing ? (shareFrac - baseShareFrac) * 100 : undefined,
+              comparing,
+              (n) =>
+                n === 0 ? '±0 pts' : `${n > 0 ? '+' : ''}${n.toFixed(1)} pts`,
+            ),
+          ],
+        };
       });
 
     return m(
@@ -566,21 +601,22 @@ export class BitmapsSection implements m.ClassComponent<BitmapsSectionAttrs> {
                 {label: 'Total', num: true},
                 {label: 'Wasted', num: true},
               ],
-              rows: duplicateGroups.slice(0, 8).map((g) => [
-                `${g.width}×${g.height}`,
-                attrs.onOpenBitmapsGallery !== undefined
-                  ? m(
-                      Anchor,
-                      {
-                        onclick: () =>
-                          attrs.onOpenBitmapsGallery?.(cur.ts, g.groupKey),
-                      },
-                      g.count.toLocaleString(),
-                    )
-                  : g.count.toLocaleString(),
-                formatBytes(g.totalBytes),
-                formatBytes(g.wastedBytes),
-              ]),
+              rows: duplicateGroups.slice(0, 8).map((g): TopTableRow => ({
+                title:
+                  onOpenGallery !== undefined
+                    ? `Inspect ${g.count.toLocaleString()} identical ${g.width}×${g.height} bitmaps in Java → Bitmaps`
+                    : undefined,
+                onclick:
+                  onOpenGallery !== undefined
+                    ? () => onOpenGallery(cur.ts, {filterKey: g.groupKey})
+                    : undefined,
+                cells: [
+                  dimLinkCell(`${g.width}×${g.height}`),
+                  g.count.toLocaleString(),
+                  formatBytes(g.totalBytes),
+                  formatBytes(g.wastedBytes),
+                ],
+              })),
             }),
         ]),
       ),

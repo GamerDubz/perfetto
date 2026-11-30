@@ -42,8 +42,6 @@ import {type MemSelection, nearestByTs} from './selection';
 export type MemoryTreePage =
   | 'overview'
   | 'smaps'
-  | 'java-overview'
-  | 'java-bitmaps'
   | 'java-hde'
   | 'native-overview'
   | 'native-flamegraph'
@@ -96,10 +94,6 @@ export function formatMemorySubpage(
       return `${upid}`;
     case 'smaps':
       return `${upid}/smaps`;
-    case 'java-overview':
-      return `${upid}/java`;
-    case 'java-bitmaps':
-      return `${upid}/java/bitmaps`;
     case 'native-overview':
       return `${upid}/native`;
     case 'native-flamegraph':

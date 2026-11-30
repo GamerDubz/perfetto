@@ -48,8 +48,6 @@ export type GuideStepAction =
       readonly page:
         | 'overview'
         | 'smaps'
-        | 'java-overview'
-        | 'java-bitmaps'
         | 'java-hde'
         | 'native-overview'
         | 'native-flamegraph'

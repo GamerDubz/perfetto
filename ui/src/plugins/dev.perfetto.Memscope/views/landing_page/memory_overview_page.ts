@@ -20,7 +20,7 @@ import {Time, type time} from '../../../../base/time';
 import type {Trace} from '../../../../public/trace';
 import {LONG, NUM_NULL} from '../../../../trace_processor/query_result';
 import {Anchor} from '../../../../widgets/anchor';
-import {Button, ButtonGroup, ButtonVariant} from '../../../../widgets/button';
+import {Button, ButtonVariant} from '../../../../widgets/button';
 import {Intent} from '../../../../widgets/common';
 import {EmptyState} from '../../../../widgets/empty_state';
 import {Icon} from '../../../../widgets/icon';
@@ -95,6 +95,7 @@ const HDE_JAVA_TREE_ITEMS: ReadonlyArray<StaticHdeTreeItem> = [
   {view: 'classes', label: 'Classes', icon: 'category'},
   {view: 'objects', label: 'Objects', icon: 'data_object'},
   {view: 'dominators', label: 'Dominators', icon: 'account_tree'},
+  {view: 'bitmaps', label: 'Bitmaps', icon: 'photo_library'},
   {view: 'strings', label: 'Strings', icon: 'text_fields'},
   {view: 'arrays', label: 'Arrays', icon: 'view_array'},
   {view: 'callstack', label: 'Callstack', icon: 'format_list_numbered'},
@@ -354,12 +355,12 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
               hdeSession,
               hdeSubpage,
               procDumps,
+              dumpsAvailable,
               headerMeta,
               selection: currentSelection,
               onSelectTimeline: handleSelectTimeline,
               onNavigatePage,
               onOpenJavaHeap,
-              onOpenHdeView: handleOpenHdeView,
             }),
           ]),
     ]);
@@ -516,28 +517,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             ),
             this.javaExpanded &&
               m('.pf-memtree-group__children', [
-                treeItem({
-                  guideId: 'memory.nav.java-overview',
-                  guideLabel: 'Java → Overview',
-                  label: 'Overview',
-                  icon: 'dashboard',
-                  nested: true,
-                  active: activePage === 'java-overview',
-                  muted: !dumpsAvailable,
-                  onclick: () => onNavigatePage('java-overview'),
-                }),
-                treeItem({
-                  guideId: 'memory.nav.java-bitmaps',
-                  guideLabel: 'Java → Bitmaps',
-                  label: 'Bitmaps',
-                  icon: 'photo_library',
-                  nested: true,
-                  active:
-                    activePage === 'java-bitmaps' ||
-                    activeHdeView === 'bitmaps',
-                  muted: !dumpsAvailable,
-                  onclick: () => onNavigatePage('java-bitmaps'),
-                }),
                 HDE_JAVA_TREE_ITEMS.map((item) =>
                   treeItem({
                     key: `hde-${item.view}`,
@@ -741,6 +720,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
     readonly hdeSession?: HeapDumpExplorerSession;
     readonly hdeSubpage?: string;
     readonly procDumps: ReadonlyArray<HeapDump>;
+    readonly dumpsAvailable: boolean;
     readonly headerMeta?: ProcessHeaderMeta;
     readonly selection?: MemSelection;
     readonly onSelectTimeline: (selection: MemSelection | undefined) => void;
@@ -750,10 +730,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
     ) => void;
     readonly onOpenJavaHeap: (
       ts: time,
-      view: NavView,
-      params?: Record<string, unknown>,
-    ) => void;
-    readonly onOpenHdeView: (
       view: NavView,
       params?: Record<string, unknown>,
     ) => void;
@@ -767,16 +743,13 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
       hdeSession,
       hdeSubpage,
       procDumps,
+      dumpsAvailable,
       headerMeta,
       selection,
       onSelectTimeline,
       onNavigatePage,
       onOpenJavaHeap,
-      onOpenHdeView,
     } = opts;
-
-    const isBitmapsGallery =
-      activePage === 'java-hde' && hdeSession?.nav.view === 'bitmaps';
 
     // Full-height explorer views (HDE views + Native Flamegraph) fill 100% of
     // the right pane without double scrollbars.
@@ -811,23 +784,17 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
         );
       }
 
-      return m('main.pf-memtree-main.pf-memtree-main--fill', [
-        isBitmapsGallery &&
-          this.renderBitmapsModeBar({
-            mode: 'gallery',
-            onSummary: () => onNavigatePage('java-bitmaps'),
-            onGallery: () => onOpenHdeView('bitmaps'),
-          }),
+      return m(
+        'main.pf-memtree-main.pf-memtree-main--fill',
         m(HeapDumpContentView, {
           session: hdeSession,
           subpage: hdeSubpage,
           active: true,
         }),
-      ]);
+      );
     }
 
-    // Scrollable panel-based pages: Overview, Smaps, Java Overview, Java
-    // Bitmaps (Summary), Native Overview.
+    // Scrollable panel-based pages: Overview, Smaps, Native Overview, Custom.
     return m('main.pf-memtree-main.pf-memtree-main--scroll', [
       activePage === 'overview' &&
         m('.pf-memtree-stack', [
@@ -851,6 +818,30 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             onNavigatePage: (page) => onNavigatePage(page),
             onOpenJavaHeap: procDumps.length > 0 ? onOpenJavaHeap : undefined,
           }),
+          dumpsAvailable &&
+            m(JavaSection, {
+              trace,
+              upid,
+              selTs: selection?.sel,
+              baseTs: selection?.base,
+              onOpenJavaHeap: procDumps.length > 0 ? onOpenJavaHeap : undefined,
+            }),
+          dumpsAvailable &&
+            m(BitmapsSection, {
+              trace,
+              upid,
+              selTs: selection?.sel,
+              baseTs: selection?.base,
+              onOpenBitmapsGallery:
+                procDumps.length > 0
+                  ? (ts: time, filter) =>
+                      onOpenJavaHeap(
+                        ts,
+                        'bitmaps',
+                        filter !== undefined ? {...filter} : undefined,
+                      )
+                  : undefined,
+            }),
         ]),
 
       activePage === 'smaps' &&
@@ -866,48 +857,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             filterNonce: this.smapsFilterNonce,
           }),
         ),
-
-      activePage === 'java-overview' &&
-        m('.pf-memtree-stack', [
-          headerMeta?.oome !== undefined &&
-            this.renderOomeBanner(
-              headerMeta.oome,
-              headerMeta.oomeDumpTs,
-              procDumps.length > 0 ? onOpenJavaHeap : undefined,
-            ),
-          m(JavaSection, {
-            trace,
-            upid,
-            selTs: selection?.sel,
-            baseTs: selection?.base,
-            onOpenJavaHeap: procDumps.length > 0 ? onOpenJavaHeap : undefined,
-          }),
-        ]),
-
-      activePage === 'java-bitmaps' &&
-        m('.pf-memtree-stack', [
-          procDumps.length > 0 &&
-            this.renderBitmapsModeBar({
-              mode: 'summary',
-              onSummary: () => onNavigatePage('java-bitmaps'),
-              onGallery: () => onOpenHdeView('bitmaps'),
-            }),
-          m(BitmapsSection, {
-            trace,
-            upid,
-            selTs: selection?.sel,
-            baseTs: selection?.base,
-            onOpenBitmapsGallery:
-              procDumps.length > 0
-                ? (ts: time, filterKey?: string) =>
-                    onOpenJavaHeap(
-                      ts,
-                      'bitmaps',
-                      filterKey !== undefined ? {filterKey} : undefined,
-                    )
-                : undefined,
-          }),
-        ]),
 
       activePage === 'native-overview' &&
         m(
@@ -964,34 +913,6 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
             }),
           );
         })(),
-    ]);
-  }
-
-  private renderBitmapsModeBar(opts: {
-    readonly mode: 'summary' | 'gallery';
-    readonly onSummary: () => void;
-    readonly onGallery: () => void;
-  }): m.Children {
-    return m('.pf-memtree-subbar', [
-      m('span.pf-memtree-subbar__title', 'Bitmaps'),
-      m(ButtonGroup, [
-        m(Button, {
-          label: 'Summary & Dimensions',
-          icon: 'analytics',
-          compact: true,
-          variant: ButtonVariant.Outlined,
-          active: opts.mode === 'summary',
-          onclick: opts.onSummary,
-        }),
-        m(Button, {
-          label: 'Bitmap Gallery',
-          icon: 'photo_library',
-          compact: true,
-          variant: ButtonVariant.Outlined,
-          active: opts.mode === 'gallery',
-          onclick: opts.onGallery,
-        }),
-      ]),
     ]);
   }
 

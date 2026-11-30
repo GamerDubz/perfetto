@@ -80,12 +80,18 @@ export function shortClassName(name: string): string {
   return last + '[]'.repeat(arrayDepth);
 }
 
+export interface TopTableRow {
+  readonly cells: readonly m.Children[];
+  readonly onclick?: () => void;
+  readonly title?: string;
+}
+
 // Compact titled table used by the Java / bitmaps / native sections.
 export function topTable(opts: {
   title: string;
   controls?: m.Children;
   cols: {label: string; num?: boolean}[];
-  rows: m.Children[][];
+  rows: ReadonlyArray<readonly m.Children[] | TopTableRow>;
 }): m.Child {
   return m('.pf-memscope-toptable', [
     m('.pf-memscope-toptable__header', [
@@ -106,14 +112,39 @@ export function topTable(opts: {
       ),
       m(
         'tbody',
-        opts.rows.map((cells) =>
-          m(
+        opts.rows.map((row) => {
+          const isRowObj = !Array.isArray(row);
+          const cells: readonly m.Children[] = isRowObj
+            ? (row as TopTableRow).cells
+            : (row as readonly m.Children[]);
+          const onclick = isRowObj ? (row as TopTableRow).onclick : undefined;
+          const title = isRowObj ? (row as TopTableRow).title : undefined;
+          const rowAttrs: m.Attributes =
+            onclick !== undefined
+              ? {
+                  className: 'pf-memscope-table__row--clickable',
+                  tabindex: 0,
+                  role: 'button',
+                  title,
+                  onclick,
+                  onkeydown: (e: KeyboardEvent) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onclick();
+                    }
+                  },
+                }
+              : title !== undefined
+                ? {title}
+                : {};
+          return m(
             'tr',
+            rowAttrs,
             cells.map((cell, i) =>
               m(opts.cols[i]!.num ? 'td.pf-memscope-table__num' : 'td', cell),
             ),
-          ),
-        ),
+          );
+        }),
       ),
     ),
   ]);

@@ -18,7 +18,10 @@ export type NavState =
   | {view: 'dominators'; params: Record<string, never>}
   | {view: 'objects'; params: {cls?: string}}
   | {view: 'object'; params: {id: number; label?: string}}
-  | {view: 'bitmaps'; params: {id?: number; filterKey?: string}}
+  | {
+      view: 'bitmaps';
+      params: {id?: number; filterKey?: string; dimensions?: string};
+    }
   | {view: 'strings'; params: {q?: string}}
   | {view: 'arrays'; params: {arrayHash?: string}}
   | {
@@ -71,7 +74,10 @@ function stateToParts(state: NavState): {path: string; query: string} {
         path: pathSegment('object', `0x${state.params.id.toString(16)}`),
         query: '',
       };
-    case 'bitmaps':
+    case 'bitmaps': {
+      const sp = new URLSearchParams();
+      if (state.params.filterKey) sp.set('fk', state.params.filterKey);
+      if (state.params.dimensions) sp.set('dim', state.params.dimensions);
       return {
         path: pathSegment(
           'bitmaps',
@@ -79,8 +85,9 @@ function stateToParts(state: NavState): {path: string; query: string} {
             ? `0x${state.params.id.toString(16)}`
             : undefined,
         ),
-        query: queryParam('fk', state.params.filterKey),
+        query: sp.toString(),
       };
+    }
     case 'strings':
       return {path: 'strings', query: queryParam('q', state.params.q)};
     case 'arrays':
@@ -166,9 +173,15 @@ export function subpageToState(
           ? parseInt(param, 10)
           : 0;
       const fk = sp.get('fk') ?? undefined;
-      const bitmapParams: {id?: number; filterKey?: string} = {};
+      const dim = sp.get('dim') ?? undefined;
+      const bitmapParams: {
+        id?: number;
+        filterKey?: string;
+        dimensions?: string;
+      } = {};
       if (selectedId) bitmapParams.id = selectedId;
       if (fk) bitmapParams.filterKey = fk;
+      if (dim) bitmapParams.dimensions = dim;
       return {view: 'bitmaps', params: bitmapParams};
     }
     case 'strings': {

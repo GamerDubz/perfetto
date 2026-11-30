@@ -363,9 +363,9 @@ function parseMemorySubpage(subpage: string | undefined): MemorySubpage {
   }
   if (seg1 === 'java') {
     if (seg2 === 'bitmaps') {
-      return {upid: safeUpid, page: 'java-bitmaps'};
+      return {upid: safeUpid, page: 'java-hde', hdeSubpage: 'bitmaps'};
     }
-    return {upid: safeUpid, page: 'java-overview'};
+    return {upid: safeUpid, page: 'overview'};
   }
   if (seg1 === 'native') {
     if (seg2 === 'flamegraph') {

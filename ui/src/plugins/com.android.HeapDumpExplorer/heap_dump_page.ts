@@ -195,6 +195,8 @@ function buildTabs(
         hasFieldValues: session.hasFieldValues,
         filterKey:
           state.view === 'bitmaps' ? state.params.filterKey : undefined,
+        filterDimensions:
+          state.view === 'bitmaps' ? state.params.dimensions : undefined,
       }),
     },
     {

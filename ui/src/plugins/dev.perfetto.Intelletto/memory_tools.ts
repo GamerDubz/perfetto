@@ -186,18 +186,16 @@ export function registerMemoryTools(
     name: 'memory_navigate',
     description:
       'Navigate the Memory workspace sidebar to a built-in page or a custom ' +
-      'dashboard page. Built-in pages: "overview" (Memory Breakdown sunburst), ' +
-      '"smaps" (VMAs table), "java-overview", "java-bitmaps", "java-hde" ' +
-      '(set hde_view to flamegraph/classes/objects/dominators/strings/arrays/' +
-      'bitmaps/callstack/overview), "native-overview", "native-flamegraph", ' +
-      'or "custom" (set dashboard_id).',
+      'dashboard page. Built-in pages: "overview" (Memory Breakdown sunburst, ' +
+      'Java Memory overview, and Bitmaps summary/dimensions), "smaps" (VMAs ' +
+      'table), "java-hde" (set hde_view to flamegraph/classes/objects/' +
+      'dominators/strings/arrays/bitmaps/callstack/overview), ' +
+      '"native-overview", "native-flamegraph", or "custom" (set dashboard_id).',
     mutating: true,
     shape: {
       page: z.enum([
         'overview',
         'smaps',
-        'java-overview',
-        'java-bitmaps',
         'java-hde',
         'native-overview',
         'native-flamegraph',
