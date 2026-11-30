@@ -140,6 +140,30 @@ function rssPointAtTs(
   return points[lo];
 }
 
+// Latest item in a ts-ascending array with `item.ts <= ts`, or the last item
+// when `ts` is undefined. Mirrors heapprofd's `a.ts <= selTs` window bound.
+function lastAtOrBefore<T extends {readonly ts: time}>(
+  items: ReadonlyArray<T>,
+  ts?: time,
+): T | undefined {
+  if (items.length === 0) return undefined;
+  if (ts === undefined) return items[items.length - 1];
+  const first = items[0];
+  if (first === undefined || ts < first.ts) return undefined;
+  let lo = 0;
+  let hi = items.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    const it = items[mid];
+    if (it !== undefined && it.ts <= ts) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return items[lo];
+}
+
 async function loadRssCounterSeries(
   trace: Trace,
   upid: number,
@@ -551,6 +575,41 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
       ? liveSelSnap.total - liveBaseSnap.total
       : undefined;
 
+    // Resolved Java heap dump endpoints matching JavaSection / BitmapsSection.
+    const liveBaseDump =
+      liveBaseTs !== undefined && procDumps.length > 0
+        ? nearestByTs(procDumps, liveBaseTs)
+        : undefined;
+    const liveSelDump =
+      liveSelTs !== undefined && procDumps.length > 0
+        ? nearestByTs(procDumps, liveSelTs)
+        : (activeDump ?? procDumps[procDumps.length - 1]);
+    const hasJavaRangeDelta =
+      liveBaseDump !== undefined &&
+      liveSelDump !== undefined &&
+      liveBaseDump.ts !== liveSelDump.ts;
+
+    // Resolved Native heapprofd endpoints matching NativeSection /
+    // NativeFlamegraphView: cumulative from trace start (PAD_X) when no
+    // explicit `from` is selected, or (baseTs, selTs] when a range is active.
+    const liveBaseNative =
+      liveBaseTs !== undefined
+        ? lastAtOrBefore(nativeSnaps, liveBaseTs)
+        : undefined;
+    const liveSelNative = lastAtOrBefore(nativeSnaps, liveSelTs);
+    const hasNativeExplicitFrom = liveBaseTs !== undefined;
+    const hasNativeSpan =
+      liveSelNative !== undefined &&
+      (!hasNativeExplicitFrom || liveSelNative.ts !== liveBaseNative?.ts);
+    const nativeSpanStartX = hasNativeSpan
+      ? hasNativeExplicitFrom
+        ? liveBaseNative !== undefined
+          ? xOfTs(liveBaseNative.ts)
+          : xOfTs(liveBaseTs)
+        : PAD_X
+      : undefined;
+    const nativeSpanEndX = hasNativeSpan ? xOfTs(liveSelNative.ts) : undefined;
+
     const liveBaseRss =
       liveBaseTs !== undefined
         ? rssPointAtTs(rssPoints, liveBaseTs)
@@ -930,29 +989,126 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
                       rx: 3,
                     }),
 
+                  // Per-strip resolved diff / cumulative spans showing the
+                  // exact endpoints being compared on Smaps, Java, and Native.
+                  m('g.pf-memtl__diff-spans', [
+                    hasSmapsRangeDelta &&
+                      liveBaseSnap !== undefined &&
+                      liveSelSnap !== undefined &&
+                      (() => {
+                        const x1 = xOfTs(liveBaseSnap.ts);
+                        const x2 = xOfTs(liveSelSnap.ts);
+                        return m(
+                          'g.pf-memtl__diff-span.pf-memtl__diff-span--smaps',
+                          [
+                            m('line.pf-memtl__diff-glow', {
+                              x1,
+                              y1: smapsY,
+                              x2,
+                              y2: smapsY,
+                            }),
+                            m('line.pf-memtl__diff-line', {
+                              x1,
+                              y1: smapsY,
+                              x2,
+                              y2: smapsY,
+                            }),
+                          ],
+                        );
+                      })(),
+                    hasJavaRangeDelta &&
+                      liveBaseDump !== undefined &&
+                      liveSelDump !== undefined &&
+                      (() => {
+                        const x1 = xOfTs(liveBaseDump.ts);
+                        const x2 = xOfTs(liveSelDump.ts);
+                        return m(
+                          'g.pf-memtl__diff-span.pf-memtl__diff-span--java',
+                          [
+                            m('line.pf-memtl__diff-glow', {
+                              x1,
+                              y1: javaY,
+                              x2,
+                              y2: javaY,
+                            }),
+                            m('line.pf-memtl__diff-line', {
+                              x1,
+                              y1: javaY,
+                              x2,
+                              y2: javaY,
+                            }),
+                          ],
+                        );
+                      })(),
+                    hasNativeSpan &&
+                      nativeSpanStartX !== undefined &&
+                      nativeSpanEndX !== undefined &&
+                      m(
+                        'g.pf-memtl__diff-span.pf-memtl__diff-span--native',
+                        {
+                          class: classNames(
+                            !hasNativeExplicitFrom &&
+                              'pf-memtl__diff-span--from-start',
+                          ),
+                        },
+                        [
+                          m('line.pf-memtl__diff-glow', {
+                            x1: nativeSpanStartX,
+                            y1: nativeY,
+                            x2: nativeSpanEndX,
+                            y2: nativeY,
+                          }),
+                          m('line.pf-memtl__diff-line', {
+                            x1: nativeSpanStartX,
+                            y1: nativeY,
+                            x2: nativeSpanEndX,
+                            y2: nativeY,
+                          }),
+                          // Small start cap when anchored to trace start or
+                          // an explicit `from` timestamp before the first
+                          // native sample.
+                          (!hasNativeExplicitFrom ||
+                            liveBaseNative === undefined) &&
+                            m('line.pf-memtl__diff-cap', {
+                              x1: nativeSpanStartX,
+                              y1: nativeY - 3,
+                              x2: nativeSpanStartX,
+                              y2: nativeY + 3,
+                            }),
+                        ],
+                      ),
+                  ]),
+
                   // Native heapprofd capsules (bottom sub-row)
                   nativeSnaps.map((n, i) => {
                     const x = xOfTs(n.ts);
-                    const isEnd =
-                      selection !== undefined &&
-                      selection.base === undefined &&
-                      nearestByTs(nativeSnaps, selection.sel)?.ts === n.ts;
+                    const isEnd = liveSelNative?.ts === n.ts;
+                    const isBase =
+                      hasNativeExplicitFrom &&
+                      liveBaseNative?.ts === n.ts &&
+                      !isEnd;
                     const isHovered = !isDragging && hoverNative?.ts === n.ts;
-                    const inWin = isInRange(n.ts);
-                    const w = isEnd || isHovered ? 4.4 : 3.4;
-                    const h = isEnd || isHovered ? 8.5 : 6;
+                    const inWin =
+                      hasNativeSpan &&
+                      liveSelNative !== undefined &&
+                      n.ts <= liveSelNative.ts &&
+                      (!hasNativeExplicitFrom ||
+                        (liveBaseTs !== undefined && n.ts > liveBaseTs));
+                    const w = isEnd || isBase || isHovered ? 4.4 : 3.4;
+                    const h = isEnd || isBase || isHovered ? 8.5 : 6;
                     return m(
                       'g.pf-memtl__marker.pf-memtl__marker--native',
                       {
                         key: `nat-${n.ts.toString()}`,
                         class: classNames(
                           isEnd && 'pf-memtl__marker--sel',
+                          isBase && 'pf-memtl__marker--base',
                           isHovered && 'pf-memtl__marker--hovered',
                           inWin && 'pf-memtl__marker--in-range',
                         ),
                       },
                       [
-                        (isEnd || isHovered) &&
+                        (isEnd || isBase || isHovered) &&
                           m('rect.pf-memtl__marker-halo', {
                             x: x - w / 2 - 2,
                             y: nativeY - h / 2 - 2,
@@ -978,13 +1134,9 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
                   // Smaps circular pins (top sub-row)
                   smaps.map((s, i) => {
                     const x = xOfTs(s.ts);
-                    const isEnd =
-                      selection !== undefined &&
-                      nearestByTs(smaps, selection.sel)?.ts === s.ts;
+                    const isEnd = liveSelSnap?.ts === s.ts;
                     const isBase =
-                      selection?.base !== undefined &&
-                      nearestByTs(smaps, selection.base)?.ts === s.ts &&
-                      !isEnd;
+                      hasSmapsRangeDelta && liveBaseSnap?.ts === s.ts && !isEnd;
                     const isHovered = !isDragging && hoverSnap?.ts === s.ts;
                     const inWin = isInRange(s.ts);
                     const r = isEnd || isBase || isHovered ? 3.8 : 2.9;
@@ -1027,14 +1179,13 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
                   // Java Heap Dump faceted diamonds (middle sub-row)
                   procDumps.map((d, i) => {
                     const x = xOfTs(d.ts);
-                    const isActive =
-                      activeDump !== null &&
-                      activeDump.upid === d.upid &&
-                      activeDump.ts === d.ts;
+                    const isEnd = liveSelDump?.ts === d.ts;
+                    const isBase =
+                      hasJavaRangeDelta && liveBaseDump?.ts === d.ts && !isEnd;
                     const isHovered = !isDragging && hoverDump?.ts === d.ts;
                     const inWin = isInRange(d.ts);
                     const heapBytes = javaHeapBytesByTs.get(d.ts);
-                    const r = isActive || isHovered ? 4.6 : 3.7;
+                    const r = isEnd || isBase || isHovered ? 4.6 : 3.7;
                     const pts = `${x},${javaY - r} ${x + r},${javaY} ${x},${javaY + r} ${x - r},${javaY}`;
                     const innerR = r * 0.35;
                     const innerPts = `${x},${javaY - innerR} ${x + innerR},${javaY} ${x},${javaY + innerR} ${x - innerR},${javaY}`;
@@ -1043,13 +1194,14 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
                       {
                         key: `dump-${i}-${d.ts.toString()}`,
                         class: classNames(
-                          isActive && 'pf-memtl__marker--active',
+                          isEnd && 'pf-memtl__marker--active',
+                          isBase && 'pf-memtl__marker--base',
                           isHovered && 'pf-memtl__marker--hovered',
                           inWin && 'pf-memtl__marker--in-range',
                         ),
                       },
                       [
-                        (isActive || isHovered) &&
+                        (isEnd || isBase || isHovered) &&
                           m('circle.pf-memtl__marker-halo', {
                             cx: x,
                             cy: javaY,
@@ -1191,6 +1343,26 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
                         'span.pf-memtl__delta-badge-val',
                         {style: {color: deltaColor(liveHeaderDelta)}},
                         formatDelta(liveHeaderDelta),
+                      ),
+                    hasSmapsRangeDelta &&
+                      liveBaseSnap !== undefined &&
+                      liveSelSnap !== undefined &&
+                      m(
+                        'span.pf-memtl__hud-smaps',
+                        `● Smaps #${smaps.indexOf(liveBaseSnap) + 1}→#${smaps.indexOf(liveSelSnap) + 1}`,
+                      ),
+                    hasJavaRangeDelta &&
+                      liveBaseDump !== undefined &&
+                      liveSelDump !== undefined &&
+                      m(
+                        'span.pf-memtl__hud-dump',
+                        `◆ Java #${procDumps.indexOf(liveBaseDump) + 1}→#${procDumps.indexOf(liveSelDump) + 1}`,
+                      ),
+                    hasNativeSpan &&
+                      liveSelNative !== undefined &&
+                      m(
+                        'span.pf-memtl__hud-native',
+                        `▮ Native ${secOf(liveBaseNative?.ts ?? liveBaseTs)}→${secOf(liveSelNative.ts)}`,
                       ),
                   ])
                 : hoverTs !== undefined &&

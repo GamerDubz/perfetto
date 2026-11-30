@@ -264,6 +264,16 @@
     &.pf-memtl__marker--active .pf-memtl__dump-diamond {
       fill: #d97706;
     }
+
+    &.pf-memtl__marker--base {
+      .pf-memtl__dump-diamond {
+        fill: var(--pf-color-danger);
+      }
+
+      .pf-memtl__marker-halo {
+        fill: color-mix(in srgb, var(--pf-color-danger) 28%, transparent);
+      }
+    }
   }
 
   &--native {
@@ -275,6 +285,68 @@
 
     .pf-memtl__marker-halo {
       fill: color-mix(in srgb, #3b82f6 28%, transparent);
+    }
+
+    &.pf-memtl__marker--sel .pf-memtl__native-pill {
+      fill: #2563eb;
+    }
+
+    &.pf-memtl__marker--base {
+      .pf-memtl__native-pill {
+        fill: var(--pf-color-danger);
+      }
+
+      .pf-memtl__marker-halo {
+        fill: color-mix(in srgb, var(--pf-color-danger) 28%, transparent);
+      }
+    }
+  }
+}
+
+// Per-strip resolved diff / cumulative span bars drawn directly on the
+// Smaps, Java, and Native mini-rails.
+.pf-memtl__diff-spans {
+  pointer-events: none;
+}
+
+.pf-memtl__diff-span {
+  .pf-memtl__diff-glow {
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    opacity: 0.22;
+  }
+
+  .pf-memtl__diff-line {
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
+  .pf-memtl__diff-cap {
+    stroke-width: 1.5;
+    stroke-linecap: round;
+  }
+
+  &--smaps {
+    .pf-memtl__diff-glow,
+    .pf-memtl__diff-line,
+    .pf-memtl__diff-cap {
+      stroke: #22c55e;
+    }
+  }
+
+  &--java {
+    .pf-memtl__diff-glow,
+    .pf-memtl__diff-line,
+    .pf-memtl__diff-cap {
+      stroke: #f59e0b;
+    }
+  }
+
+  &--native {
+    .pf-memtl__diff-glow,
+    .pf-memtl__diff-line,
+    .pf-memtl__diff-cap {
+      stroke: #3b82f6;
     }
   }
 }
