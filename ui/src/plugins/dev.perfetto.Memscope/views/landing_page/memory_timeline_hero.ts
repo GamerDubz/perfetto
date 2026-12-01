@@ -429,6 +429,7 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
 
   private dragMode?: DragMode;
   private dragAnchorX = 0;
+  private dragAnchorTs?: time;
   private dragCurrentX = 0;
   private hoverX?: number;
 
@@ -532,31 +533,56 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
     const secOf = (ts: time): string =>
       `${(Number(ts - traceStart) / 1e9).toFixed(1)}s`;
 
-    // Active range or live drag preview coordinates.
-    const isDragging = this.dragMode !== undefined;
-    const isDragRange =
-      isDragging &&
-      Math.abs(this.dragCurrentX - this.dragAnchorX) >= DRAG_THRESHOLD_PX;
-    const liveRange = isDragRange
-      ? {
-          x1: Math.min(this.dragAnchorX, this.dragCurrentX),
-          x2: Math.max(this.dragAnchorX, this.dragCurrentX),
-        }
-      : selection?.base !== undefined
-        ? {
-            x1: Math.min(xOfTs(selection.base), xOfTs(selection.sel)),
-            x2: Math.max(xOfTs(selection.base), xOfTs(selection.sel)),
-          }
-        : undefined;
+    // Sorted, deduplicated dump/sample timestamps across Smaps, Java, and
+    // Native so range creation and handle resizing snap cleanly to actual dump
+    // points rather than landing on empty space between dumps.
+    const snapTsSet = new Set<bigint>();
+    for (const s of smaps) snapTsSet.add(s.ts);
+    for (const d of procDumps) snapTsSet.add(d.ts);
+    for (const n of nativeSnaps) snapTsSet.add(n.ts);
+    const snapPoints: ReadonlyArray<{readonly ts: time}> = Array.from(snapTsSet)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+      .map((ts) => ({ts: Time.fromRaw(ts)}));
 
-    const liveBaseTs =
-      isDragRange && liveRange !== undefined
-        ? tsOfX(liveRange.x1)
-        : selection?.base;
-    const liveSelTs =
-      isDragRange && liveRange !== undefined
-        ? tsOfX(liveRange.x2)
-        : selection?.sel;
+    const snapTsOfX = (x: number): time => {
+      const raw = tsOfX(x);
+      if (snapPoints.length === 0) return raw;
+      return nearestByTs(snapPoints, raw)?.ts ?? raw;
+    };
+
+    // Active range or live drag preview coordinates (snapped to dump points).
+    const isDragging = this.dragMode !== undefined;
+    const isHandleResize =
+      this.dragMode === 'resize-base' || this.dragMode === 'resize-sel';
+    const isDragRange =
+      isHandleResize ||
+      (this.dragMode === 'range' &&
+        Math.abs(this.dragCurrentX - this.dragAnchorX) >= DRAG_THRESHOLD_PX);
+
+    let dragBaseTs: time | undefined;
+    let dragSelTs: time | undefined;
+    if (isDragRange) {
+      const tA = this.dragAnchorTs ?? snapTsOfX(this.dragAnchorX);
+      const tB = snapTsOfX(this.dragCurrentX);
+      dragBaseTs = tA <= tB ? tA : tB;
+      dragSelTs = tA <= tB ? tB : tA;
+    }
+
+    const liveRange =
+      isDragRange && dragBaseTs !== undefined && dragSelTs !== undefined
+        ? {
+            x1: xOfTs(dragBaseTs),
+            x2: xOfTs(dragSelTs),
+          }
+        : selection?.base !== undefined
+          ? {
+              x1: Math.min(xOfTs(selection.base), xOfTs(selection.sel)),
+              x2: Math.max(xOfTs(selection.base), xOfTs(selection.sel)),
+            }
+          : undefined;
+
+    const liveBaseTs = isDragRange ? dragBaseTs : selection?.base;
+    const liveSelTs = isDragRange ? dragSelTs : selection?.sel;
 
     const liveBaseSnap =
       liveBaseTs !== undefined && smaps.length > 0
@@ -656,7 +682,12 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
       return Math.min(PAD_X + plotW, Math.max(PAD_X, e.clientX - rect.left));
     };
 
-    const startDrag = (mode: DragMode, anchorX: number, e: PointerEvent) => {
+    const startDrag = (
+      mode: DragMode,
+      anchorX: number,
+      e: PointerEvent,
+      anchorTs?: time,
+    ) => {
       if (e.button !== 0) return;
       e.stopPropagation();
       const svg =
@@ -672,6 +703,7 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
         );
         this.dragMode = mode;
         this.dragAnchorX = anchorX;
+        this.dragAnchorTs = anchorTs;
         this.dragCurrentX = curX;
         this.hoverX = undefined;
       }
@@ -697,14 +729,25 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
         svg.releasePointerCapture(e.pointerId);
       }
       const mode = this.dragMode;
-      const x1 = Math.min(this.dragAnchorX, this.dragCurrentX);
-      const x2 = Math.max(this.dragAnchorX, this.dragCurrentX);
+      const anchorX = this.dragAnchorX;
+      const anchorTs = this.dragAnchorTs;
+      const currentX = this.dragCurrentX;
       this.dragMode = undefined;
+      this.dragAnchorTs = undefined;
 
-      if (mode !== 'range' || x2 - x1 >= DRAG_THRESHOLD_PX) {
-        const tBase = tsOfX(x1);
-        const tSel = tsOfX(x2);
-        onSelect({base: tBase, sel: tSel});
+      if (
+        mode !== 'range' ||
+        Math.abs(currentX - anchorX) >= DRAG_THRESHOLD_PX
+      ) {
+        const tA = anchorTs ?? snapTsOfX(anchorX);
+        const tB = snapTsOfX(currentX);
+        const tBase = tA <= tB ? tA : tB;
+        const tSel = tA <= tB ? tB : tA;
+        if (tBase === tSel) {
+          onSelect({sel: tSel});
+        } else {
+          onSelect({base: tBase, sel: tSel});
+        }
         if (procDumps.length > 0 && onSelectDump !== undefined) {
           const nearestDump = nearestByTs(procDumps, tSel);
           if (nearestDump !== undefined) onSelectDump(nearestDump);
@@ -1242,12 +1285,20 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
                         x2: liveRange.x1,
                         y2: stripBottom + 1,
                       }),
-                      !isDragging &&
+                      (!isDragging || isHandleResize) &&
+                        liveRange.x2 > liveRange.x1 &&
                         m(
                           'g.pf-memtl__handle-group',
                           {
-                            onpointerdown: (e: PointerEvent) =>
-                              startDrag('resize-base', liveRange.x2, e),
+                            onpointerdown: !isDragging
+                              ? (e: PointerEvent) =>
+                                  startDrag(
+                                    'resize-base',
+                                    liveRange.x2,
+                                    e,
+                                    liveSelTs,
+                                  )
+                              : undefined,
                           },
                           [
                             m('rect.pf-memtl__handle.pf-memtl__handle--base', {
@@ -1271,12 +1322,19 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
                         x2: liveRange.x2,
                         y2: stripBottom + 1,
                       }),
-                      !isDragging &&
+                      (!isDragging || isHandleResize) &&
                         m(
                           'g.pf-memtl__handle-group',
                           {
-                            onpointerdown: (e: PointerEvent) =>
-                              startDrag('resize-sel', liveRange.x1, e),
+                            onpointerdown: !isDragging
+                              ? (e: PointerEvent) =>
+                                  startDrag(
+                                    'resize-sel',
+                                    liveRange.x1,
+                                    e,
+                                    liveBaseTs,
+                                  )
+                              : undefined,
                           },
                           [
                             m('rect.pf-memtl__handle.pf-memtl__handle--sel', {
@@ -1336,7 +1394,9 @@ export class MemoryTimelineHero implements m.ClassComponent<MemoryTimelineHeroAt
                 ? m('.pf-memtl__hud', [
                     m(
                       'span.pf-memtl__hud-ts',
-                      `Δ ${secOf(liveBaseTs)} → ${secOf(liveSelTs)}`,
+                      liveBaseTs === liveSelTs
+                        ? `Pin t=${secOf(liveSelTs)}`
+                        : `Δ ${secOf(liveBaseTs)} → ${secOf(liveSelTs)}`,
                     ),
                     liveHeaderDelta !== undefined &&
                       m(
