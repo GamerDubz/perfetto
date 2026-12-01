@@ -21,6 +21,8 @@
 #include <functional>
 
 #include "perfetto/base/status.h"
+#include "perfetto/ext/base/flat_hash_map.h"
+#include "perfetto/protozero/field.h"
 #include "protos/third_party/android/frameworks/base/proto/tracing/winscope/server/windowmanagerservice.pbzero.h"
 #include "protos/third_party/android/frameworks/base/proto/tracing/winscope/windowmanager.pbzero.h"
 
@@ -68,6 +70,39 @@ class HierarchyWalkStrategy : public WalkStrategy {
       int32_t parent_token,
       uint32_t index,
       const OnChildCallback& onChild);
+};
+
+class FlatListWalkStrategy : public WalkStrategy {
+ public:
+  static constexpr uint32_t kMaxDepth = 128;
+
+  FlatListWalkStrategy();
+  ~FlatListWalkStrategy() override;
+
+  base::Status Walk(
+      const com::android::internal::pbzero::WindowManagerTraceEntry::Decoder&
+          entry,
+      const OnRootCallback& onRoot,
+      const OnChildCallback& onChild) override;
+
+ private:
+  base::Status WalkChildrenPreOrderDfs(
+      const com::android::internal::pbzero::WindowContainerProto::Decoder&
+          window_container,
+      int32_t parent_token,
+      base::FlatHashMap<int32_t, protozero::ConstBytes>* unvisited_children,
+      const OnChildCallback& onChild,
+      uint32_t depth) const;
+
+  base::Status BuildTokenToChildMap(
+      const com::android::internal::pbzero::WindowManagerServiceDumpProto::
+          Decoder& service,
+      base::FlatHashMap<int32_t, protozero::ConstBytes>* token_to_child) const;
+
+  base::Status GetWindowContainer(
+      const com::android::internal::pbzero::WindowContainerChildProto::Decoder&
+          child,
+      protozero::ConstBytes* window_container_bytes) const;
 };
 
 }  // namespace perfetto::trace_processor::winscope

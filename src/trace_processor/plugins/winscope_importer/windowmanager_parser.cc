@@ -16,6 +16,8 @@
 
 #include "src/trace_processor/plugins/winscope_importer/windowmanager_parser.h"
 
+#include <memory>
+
 #include "perfetto/ext/base/base64.h"
 #include "perfetto/protozero/field.h"
 #include "protos/third_party/android/frameworks/base/proto/tracing/winscope/windowmanager.pbzero.h"
@@ -30,6 +32,20 @@
 #include "src/trace_processor/types/trace_processor_context.h"
 
 namespace perfetto::trace_processor::winscope {
+
+namespace {
+std::unique_ptr<WalkStrategy> CreateWalkStrategy(
+    const com::android::internal::pbzero::WindowManagerTraceEntry::Decoder&
+        entry) {
+  com::android::internal::pbzero::WindowManagerServiceDumpProto::Decoder
+      service(entry.window_manager_service());
+  bool is_incremental_trace = service.has_version() && service.version() >= 2;
+  if (is_incremental_trace) {
+    return std::make_unique<FlatListWalkStrategy>();
+  }
+  return std::make_unique<HierarchyWalkStrategy>();
+}
+}  // namespace
 
 WindowManagerParser::WindowManagerParser(WinscopeContext* context)
     : context_{context},
@@ -47,9 +63,9 @@ void WindowManagerParser::Parse(int64_t timestamp,
 
   WindowManagerHierarchyWalker hierarchy_walker(
       context_->trace_processor_context_->storage->mutable_string_pool());
-  HierarchyWalkStrategy walk_strategy;
+  auto walk_strategy = CreateWalkStrategy(entry_decoder);
   auto result =
-      hierarchy_walker.ExtractWindowContainers(walk_strategy, entry_decoder);
+      hierarchy_walker.ExtractWindowContainers(*walk_strategy, entry_decoder);
   if (result.has_parse_error) {
     context_->trace_processor_context_->stats_tracker->IncrementStats(
         stats::winscope_windowmanager_parse_errors);

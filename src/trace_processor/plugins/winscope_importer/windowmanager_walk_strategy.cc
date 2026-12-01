@@ -170,4 +170,140 @@ base::Status HierarchyWalkStrategy::ParseWindowContainerChildProto(
   return base::OkStatus();
 }
 
+FlatListWalkStrategy::FlatListWalkStrategy() = default;
+FlatListWalkStrategy::~FlatListWalkStrategy() = default;
+
+base::Status FlatListWalkStrategy::Walk(
+    const com::android::internal::pbzero::WindowManagerTraceEntry::Decoder&
+        entry,
+    const OnRootCallback& onRoot,
+    const OnChildCallback& onChild) {
+  com::android::internal::pbzero::WindowManagerServiceDumpProto::Decoder
+      service(entry.window_manager_service());
+
+  base::FlatHashMap<int32_t, protozero::ConstBytes> unvisited_children;
+  RETURN_IF_ERROR(BuildTokenToChildMap(service, &unvisited_children));
+
+  com::android::internal::pbzero::RootWindowContainerProto::Decoder root(
+      service.root_window_container());
+
+  RETURN_IF_ERROR(onRoot(root));
+
+  if (!root.has_window_container())
+    return base::OkStatus();
+
+  com::android::internal::pbzero::WindowContainerProto::Decoder
+      window_container(root.window_container());
+  com::android::internal::pbzero::IdentifierProto::Decoder identifier(
+      window_container.identifier());
+  int32_t root_token = identifier.hash_code();
+
+  return WalkChildrenPreOrderDfs(window_container, root_token,
+                                 &unvisited_children, onChild, /*depth=*/0);
+}
+
+base::Status FlatListWalkStrategy::WalkChildrenPreOrderDfs(
+    const com::android::internal::pbzero::WindowContainerProto::Decoder&
+        window_container,
+    int32_t parent_token,
+    base::FlatHashMap<int32_t, protozero::ConstBytes>* unvisited_children,
+    const OnChildCallback& onChild,
+    uint32_t depth) const {
+  uint32_t index = 0;
+  for (auto cit = window_container.child_tokens(); cit; ++cit) {
+    if (depth >= kMaxDepth) {
+      return base::ErrStatus("Window container hierarchy exceeds max depth");
+    }
+    com::android::internal::pbzero::IdentifierProto::Decoder child_identifier(
+        *cit);
+    if (!child_identifier.has_hash_code()) {
+      return base::ErrStatus("Child token has no hash code");
+    }
+    int32_t child_token = child_identifier.hash_code();
+    auto* child_bytes = unvisited_children->Find(child_token);
+    if (!child_bytes) {
+      return base::ErrStatus("Child token is unknown or listed more than once");
+    }
+    com::android::internal::pbzero::WindowContainerChildProto::Decoder child(
+        *child_bytes);
+    unvisited_children->Erase(child_token);
+    RETURN_IF_ERROR(onChild(child, parent_token, index++));
+    protozero::ConstBytes child_window_container_bytes{};
+    RETURN_IF_ERROR(GetWindowContainer(child, &child_window_container_bytes));
+    com::android::internal::pbzero::WindowContainerProto::Decoder
+        child_window_container(child_window_container_bytes);
+    RETURN_IF_ERROR(WalkChildrenPreOrderDfs(child_window_container, child_token,
+                                            unvisited_children, onChild,
+                                            depth + 1));
+  }
+  return base::OkStatus();
+}
+
+base::Status FlatListWalkStrategy::BuildTokenToChildMap(
+    const com::android::internal::pbzero::WindowManagerServiceDumpProto::
+        Decoder& service,
+    base::FlatHashMap<int32_t, protozero::ConstBytes>* token_to_child) const {
+  for (auto it = service.window_containers(); it; ++it) {
+    com::android::internal::pbzero::WindowContainerChildProto::Decoder child(
+        *it);
+    if (!child.has_token()) {
+      return base::ErrStatus("Window container has no token");
+    }
+    if (!token_to_child->Insert(child.token(), *it).second) {
+      return base::ErrStatus("Window container token is not unique");
+    }
+  }
+  return base::OkStatus();
+}
+
+base::Status FlatListWalkStrategy::GetWindowContainer(
+    const com::android::internal::pbzero::WindowContainerChildProto::Decoder&
+        child,
+    protozero::ConstBytes* window_container_bytes) const {
+  if (child.has_window_container()) {
+    *window_container_bytes = child.window_container();
+  } else if (child.has_display_content()) {
+    com::android::internal::pbzero::DisplayContentProto::Decoder
+        display_content(child.display_content());
+    com::android::internal::pbzero::DisplayAreaProto::Decoder display_area(
+        display_content.root_display_area());
+    *window_container_bytes = display_area.window_container();
+  } else if (child.has_display_area()) {
+    com::android::internal::pbzero::DisplayAreaProto::Decoder display_area(
+        child.display_area());
+    *window_container_bytes = display_area.window_container();
+  } else if (child.has_task()) {
+    com::android::internal::pbzero::TaskProto::Decoder task(child.task());
+    com::android::internal::pbzero::TaskFragmentProto::Decoder task_fragment(
+        task.task_fragment());
+    com::android::internal::pbzero::WindowContainerProto::Decoder
+        task_fragment_window_container(task_fragment.window_container());
+    *window_container_bytes = task_fragment_window_container.has_child_tokens()
+                                  ? task_fragment.window_container()
+                                  : task.window_container();
+  } else if (child.has_activity()) {
+    com::android::internal::pbzero::ActivityRecordProto::Decoder activity(
+        child.activity());
+    com::android::internal::pbzero::WindowTokenProto::Decoder window_token(
+        activity.window_token());
+    *window_container_bytes = window_token.window_container();
+  } else if (child.has_window_token()) {
+    com::android::internal::pbzero::WindowTokenProto::Decoder window_token(
+        child.window_token());
+    *window_container_bytes = window_token.window_container();
+  } else if (child.has_window()) {
+    com::android::internal::pbzero::WindowStateProto::Decoder window_state(
+        child.window());
+    *window_container_bytes = window_state.window_container();
+  } else if (child.has_task_fragment()) {
+    com::android::internal::pbzero::TaskFragmentProto::Decoder task_fragment(
+        child.task_fragment());
+    *window_container_bytes = task_fragment.window_container();
+  } else {
+    return base::ErrStatus(
+        "WindowContainerChildProto has no known container type");
+  }
+  return base::OkStatus();
+}
+
 }  // namespace perfetto::trace_processor::winscope
