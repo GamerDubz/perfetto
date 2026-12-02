@@ -125,6 +125,12 @@ export async function uploadTraceToGDrive(
       return;
     }
 
+    trace.analytics.logEvent({
+      kind: 'action',
+      category: 'Trace Actions',
+      action: 'Upload trace to Google Drive',
+    });
+
     // Apply remembered domain/audience permissions if enabled.
     // Note: we always set allowFileDiscovery: true as a workaround for a
     // Google Picker quirk where DocsView.setFileIds() shows an empty picker

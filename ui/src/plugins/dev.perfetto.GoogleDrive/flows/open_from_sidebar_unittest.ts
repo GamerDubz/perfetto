@@ -57,10 +57,11 @@ function setup(outcomes: Outcomes = {}) {
   const pickFile = vi.fn(async () => outcomes.picked ?? okResult(FILE));
   const openFile = vi.fn(async () => outcomes.download ?? okResult(STREAM));
   const openTraceFromStream = vi.fn();
+  const logEvent = vi.fn();
 
   const run = () =>
     openFileFromSidebar(
-      {openTraceFromStream} as unknown as App,
+      {openTraceFromStream, analytics: {logEvent}} as unknown as App,
       {authenticate} as unknown as GoogleOAuthClient,
       {pickFile, openFile} as unknown as DriveClient,
     );
@@ -71,6 +72,7 @@ function setup(outcomes: Outcomes = {}) {
     pickFile,
     openFile,
     openTraceFromStream,
+    logEvent,
   };
 }
 
@@ -91,6 +93,11 @@ describe('openFileFromSidebar', () => {
 
     expect(t.pickFile).toHaveBeenCalledWith(TOKEN);
     expect(t.openFile).toHaveBeenCalledWith(TOKEN, FILE.id);
+    expect(t.logEvent).toHaveBeenCalledWith({
+      kind: 'action',
+      category: 'Trace Actions',
+      action: 'Open trace from Google Drive',
+    });
     expect(t.openTraceFromStream).toHaveBeenCalledWith(STREAM, {
       title: 'my.pftrace',
       // Records which Drive file the trace is, for "Share to GDrive".
@@ -129,6 +136,7 @@ describe('openFileFromSidebar', () => {
     expect(alertConnectFailed).toHaveBeenCalledWith(error);
     expect(t.pickFile).not.toHaveBeenCalled();
     expect(t.openTraceFromStream).not.toHaveBeenCalled();
+    expect(t.logEvent).not.toHaveBeenCalled();
   });
 
   test('stops silently when the picker is cancelled', async () => {
@@ -138,6 +146,7 @@ describe('openFileFromSidebar', () => {
     expectNoAlerts();
     expect(t.openFile).not.toHaveBeenCalled();
     expect(t.openTraceFromStream).not.toHaveBeenCalled();
+    expect(t.logEvent).not.toHaveBeenCalled();
   });
 
   test('reports a picker failure and stops', async () => {
@@ -148,6 +157,7 @@ describe('openFileFromSidebar', () => {
     expect(alertPickerFailed).toHaveBeenCalledWith(error);
     expect(t.openFile).not.toHaveBeenCalled();
     expect(t.openTraceFromStream).not.toHaveBeenCalled();
+    expect(t.logEvent).not.toHaveBeenCalled();
   });
 
   test('reports a failed download and opens nothing', async () => {
@@ -157,5 +167,6 @@ describe('openFileFromSidebar', () => {
 
     expect(alertDownloadFailed).toHaveBeenCalledWith(error, 'my.pftrace');
     expect(t.openTraceFromStream).not.toHaveBeenCalled();
+    expect(t.logEvent).not.toHaveBeenCalled();
   });
 });

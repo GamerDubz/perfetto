@@ -105,6 +105,7 @@ function setup(outcomes: Outcomes = {}) {
     async () => outcomes.picked ?? okResult(PICKED_FILE),
   );
   const openTraceFromStream = vi.fn();
+  const logEvent = vi.fn();
 
   vi.mocked(promptModal).mockImplementation(
     async (args) => outcomes.prompts?.[args.key ?? ''] as never,
@@ -114,6 +115,7 @@ function setup(outcomes: Outcomes = {}) {
     openFileFromDeeplink(
       {
         openTraceFromStream,
+        analytics: {logEvent},
         policy: {googlerOnlyFeatures: outcomes.googlerOnlyFeatures ?? false},
       } as unknown as App,
       {authenticate} as unknown as GoogleOAuthClient,
@@ -129,6 +131,7 @@ function setup(outcomes: Outcomes = {}) {
     openFile,
     requestFileAccess,
     openTraceFromStream,
+    logEvent,
   };
 }
 
@@ -158,6 +161,11 @@ describe('openFileFromDeeplink', () => {
       const t = setup();
       await t.run();
 
+      expect(t.logEvent).toHaveBeenCalledWith({
+        kind: 'action',
+        category: 'Trace Actions',
+        action: 'Open trace from Google Drive',
+      });
       expect(t.openTraceFromStream).toHaveBeenCalledWith(
         STREAM,
         expect.objectContaining({
@@ -251,6 +259,7 @@ describe('openFileFromDeeplink', () => {
 
       expect(t.authenticate).not.toHaveBeenCalled();
       expect(t.openTraceFromStream).not.toHaveBeenCalled();
+      expect(t.logEvent).not.toHaveBeenCalled();
       expect(promptsShown()).toEqual([]);
       expectNoAlerts();
     });
@@ -356,6 +365,11 @@ describe('openFileFromDeeplink', () => {
       expect(promptsShown()).toEqual([AUTHORIZE_PROMPT]);
       expect(t.requestFileAccess).toHaveBeenCalledWith(TOKEN, FILE_ID);
       expect(t.openFile).toHaveBeenCalledTimes(2);
+      expect(t.logEvent).toHaveBeenCalledWith({
+        kind: 'action',
+        category: 'Trace Actions',
+        action: 'Open trace from Google Drive',
+      });
       expect(t.openTraceFromStream).toHaveBeenCalledWith(
         STREAM,
         expect.any(Object),
@@ -589,6 +603,7 @@ describe('openFileFromDeeplink', () => {
       expect(t.requestFileAccess).not.toHaveBeenCalled();
       expect(alertDownloadFailed).toHaveBeenCalledWith(error, 'meta.pftrace');
       expect(t.openTraceFromStream).not.toHaveBeenCalled();
+      expect(t.logEvent).not.toHaveBeenCalled();
     });
   });
 });

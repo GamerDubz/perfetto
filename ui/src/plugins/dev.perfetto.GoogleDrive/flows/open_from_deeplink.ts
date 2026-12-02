@@ -159,6 +159,11 @@ export async function openFileById(
 
   fileName ??= 'Google Drive file';
 
+  app.analytics.logEvent({
+    kind: 'action',
+    category: 'Trace Actions',
+    action: 'Open trace from Google Drive',
+  });
   app.openTraceFromStream(fileDownloadResult.value, {
     title: fileName,
     // Lets onTraceLoad() know which Drive file this trace is.
