@@ -140,6 +140,12 @@ function buildTabs(
         ts: activeDump.ts,
         state: session.flamegraphPanelState,
         onStateChange: session.setFlamegraphPanelState.bind(session),
+        displayMode: embedded
+          ? state.view === 'flamegraph'
+            ? (state.params.mode ?? 'flamegraph')
+            : 'flamegraph'
+          : undefined,
+        hideDisplayModeTabs: embedded,
         onShowObjects: (pathHashes, isDominator) =>
           session.openFlamegraph({
             pathHashes,

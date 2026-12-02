@@ -12,6 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+export type FlamegraphNavMode = 'flamegraph' | 'tree' | 'flat';
+
 export type NavState =
   | {view: 'overview'; params: Record<string, never>}
   | {view: 'classes'; params: {rootClass?: string}}
@@ -28,7 +30,7 @@ export type NavState =
       view: 'flamegraph-objects';
       params: {pathHashes?: string; isDominator?: boolean};
     }
-  | {view: 'flamegraph'; params: Record<string, never>}
+  | {view: 'flamegraph'; params: {mode?: FlamegraphNavMode}}
   | {view: 'callstack'; params: Record<string, never>};
 
 export type NavView = NavState['view'];
@@ -105,8 +107,13 @@ function stateToParts(state: NavState): {path: string; query: string} {
         query: '',
       };
     }
-    case 'flamegraph':
-      return {path: 'flamegraph', query: ''};
+    case 'flamegraph': {
+      const mode =
+        state.params.mode === 'tree' || state.params.mode === 'flat'
+          ? state.params.mode
+          : undefined;
+      return {path: pathSegment('flamegraph', mode), query: ''};
+    }
     case 'callstack':
       return {path: 'callstack', query: ''};
   }
@@ -204,8 +211,11 @@ export function subpageToState(
         params: {pathHashes: decodeURIComponent(rest), isDominator},
       };
     }
-    case 'flamegraph':
-      return {view: 'flamegraph', params: {}};
+    case 'flamegraph': {
+      const mode: FlamegraphNavMode | undefined =
+        param === 'tree' || param === 'flat' ? param : undefined;
+      return {view: 'flamegraph', params: mode !== undefined ? {mode} : {}};
+    }
     case 'callstack':
       return {view: 'callstack', params: {}};
     default:

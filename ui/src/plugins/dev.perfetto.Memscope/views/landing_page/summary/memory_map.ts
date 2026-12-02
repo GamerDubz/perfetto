@@ -13,7 +13,8 @@
 // limitations under the License.
 
 // The "Memory Breakdown" panel: a complete breakdown of resident memory for one
-// process, from smaps, rendered as a multi-level interactive SVG sunburst.
+// process, from smaps, rendered as a multi-level interactive SVG dot-matrix
+// (waffle) chart where each dot represents a clean unit of memory.
 // Drills down into:
 //   - File-backed → bucket → top mapped files (smaps paths)
 //   - Native → Seen by profiler → top unreleased callsites (heapprofd)
@@ -24,10 +25,10 @@ import m from 'mithril';
 import {AsyncMemo} from '../../../../../base/async_memo';
 import {Time, type time} from '../../../../../base/time';
 import {
-  SunburstSvg,
-  type SunburstSegment,
-  type SunburstSegmentAction,
-} from '../../../../../components/widgets/charts_svg/sunburst_svg';
+  DotMatrixSvg,
+  type DotMatrixSegment as SunburstSegment,
+  type DotMatrixSegmentAction as SunburstSegmentAction,
+} from '../../../../../components/widgets/charts_svg/dot_matrix_svg';
 import type {Trace} from '../../../../../public/trace';
 import {SMAPS_TRACK_KIND} from '../../../../../public/track_kinds';
 import {
@@ -469,7 +470,7 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
           '.pf-memscope-memmap',
           {
             'data-guide-id': 'memory.sunburst',
-            'data-guide-label': 'Memory Breakdown sunburst',
+            'data-guide-label': 'Memory Breakdown dot matrix',
           },
           [
             m(Callout, {intent: Intent.Primary}, insight),
@@ -489,8 +490,8 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
               m(
                 'span.pf-memscope-memmap__section-hint',
                 comparing
-                  ? 'click any ring or legend row to drill down - hover for Δ vs baseline'
-                  : 'click any ring or legend row to drill down into files, callsites, or Java heap',
+                  ? 'click any dot or legend row to drill down - hover for Δ vs baseline'
+                  : 'click any dot or legend row to drill down into files, callsites, or Java heap',
               ),
               hasJavaDrilldown &&
                 m(
@@ -498,7 +499,7 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
                   {
                     'data-guide-id': 'memory.sunburst.java-mode',
                     'data-guide-label':
-                      'Java sunburst mode (Dominators vs Shallow)',
+                      'Java breakdown mode (Dominators vs Shallow)',
                   },
                   [
                     m('span.pf-memscope-memmap__java-mode-label', 'Java:'),
@@ -530,11 +531,13 @@ export class MemoryMap implements m.ClassComponent<MemoryMapAttrs> {
                 ),
             ]),
             tree !== undefined
-              ? m(SunburstSvg, {
+              ? m(DotMatrixSvg, {
                   data: tree,
                   formatValue: formatBytes,
-                  size: 460,
-                  maxVisibleDepth: 4,
+                  columns: 50,
+                  unitSize: 1024 * 1024,
+                  tileSize: 6,
+                  tileGap: 2,
                 })
               : m('.pf-memscope-placeholder', 'Building memory map…'),
           ],

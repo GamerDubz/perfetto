@@ -24,6 +24,7 @@ import {Memo} from '../../../base/memo';
 import {TreeExplorerPanel} from '../../../components/tree_explorer_panel';
 import {
   createDefaultTreeExplorerState,
+  type TreeExplorerDisplayMode,
   type TreeExplorerState,
   type TreeExplorerOptionalAction,
 } from '../../../widgets/tree_explorer';
@@ -61,6 +62,10 @@ interface FlamegraphViewAttrs {
   readonly onStateChange: (state: TreeExplorerState) => void;
   // Open the flamegraph-objects tab for `pathHashes` (CSV).
   readonly onShowObjects: (pathHashes: string, isDominator: boolean) => void;
+  // Optional externally-driven display mode (used when a host sidebar splits
+  // Flamegraph / Retention Tree / Top Retainers into separate entries).
+  readonly displayMode?: TreeExplorerDisplayMode;
+  readonly hideDisplayModeTabs?: boolean;
 }
 
 // path_hash_stable is exposed unaggregatable (and CAST to TEXT in SQL,
@@ -241,6 +246,11 @@ export function FlamegraphView(): m.Component<FlamegraphViewAttrs> {
         state = createDefaultTreeExplorerState(metrics);
         attrs.onStateChange(state);
       }
+      const effectiveState =
+        attrs.displayMode !== undefined &&
+        state.displayMode !== attrs.displayMode
+          ? {...state, displayMode: attrs.displayMode}
+          : state;
 
       return [
         incomplete !== undefined &&
@@ -251,8 +261,14 @@ export function FlamegraphView(): m.Component<FlamegraphViewAttrs> {
           }),
         m(TreeExplorerPanel, {
           fetcher,
-          state,
-          onStateChange: attrs.onStateChange,
+          state: effectiveState,
+          hideDisplayModeTabs: attrs.hideDisplayModeTabs,
+          onStateChange: (next) =>
+            attrs.onStateChange(
+              attrs.displayMode !== undefined
+                ? {...next, displayMode: attrs.displayMode}
+                : next,
+            ),
           nodeIcon: MERGED_CLASS_NODE_ICON,
           renderNodeTooltip: MERGED_CLASS_NODE_TOOLTIP,
           extraDownloadItems: [

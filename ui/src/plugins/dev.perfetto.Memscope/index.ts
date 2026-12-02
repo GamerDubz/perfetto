@@ -89,7 +89,7 @@ export default class MemscopePlugin implements PerfettoPlugin {
 
     app.sidebar.addMenuItem({
       section: 'trace_files',
-      text: 'Memscope',
+      text: 'Live Memory',
       href: '#!/memscope',
       icon: 'memory',
       sortOrder: 2.5,
@@ -305,7 +305,7 @@ export default class MemscopePlugin implements PerfettoPlugin {
       trace.sidebar.addMenuItem({
         section: 'current_trace',
         sortOrder: 25,
-        text: 'Memory',
+        text: 'Memory Explorer',
         href: `#!${MEMORY_PAGE_ROOT}`,
         icon: 'memory',
         badge: 'preview',

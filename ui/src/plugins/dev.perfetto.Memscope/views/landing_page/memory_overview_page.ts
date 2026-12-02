@@ -85,20 +85,55 @@ export interface MemoryOverviewPageAttrs {
 }
 
 interface StaticHdeTreeItem {
+  readonly key: string;
   readonly view: NavView;
+  readonly params?: Record<string, unknown>;
+  readonly flamegraphMode?: 'flamegraph' | 'tree' | 'flat';
   readonly label: string;
   readonly icon: string;
 }
 
 const HDE_JAVA_TREE_ITEMS: ReadonlyArray<StaticHdeTreeItem> = [
-  {view: 'flamegraph', label: 'Flamegraph', icon: 'local_fire_department'},
-  {view: 'classes', label: 'Classes', icon: 'category'},
-  {view: 'objects', label: 'Objects', icon: 'data_object'},
-  {view: 'dominators', label: 'Dominators', icon: 'account_tree'},
-  {view: 'bitmaps', label: 'Bitmaps', icon: 'photo_library'},
-  {view: 'strings', label: 'Strings', icon: 'text_fields'},
-  {view: 'arrays', label: 'Arrays', icon: 'view_array'},
-  {view: 'callstack', label: 'Callstack', icon: 'format_list_numbered'},
+  {
+    key: 'flamegraph',
+    view: 'flamegraph',
+    flamegraphMode: 'flamegraph',
+    label: 'Flamegraph',
+    icon: 'local_fire_department',
+  },
+  {
+    key: 'flamegraph_tree',
+    view: 'flamegraph',
+    params: {mode: 'tree'},
+    flamegraphMode: 'tree',
+    label: 'Retention Tree',
+    icon: 'schema',
+  },
+  {
+    key: 'flamegraph_flat',
+    view: 'flamegraph',
+    params: {mode: 'flat'},
+    flamegraphMode: 'flat',
+    label: 'Top Retainers',
+    icon: 'leaderboard',
+  },
+  {key: 'classes', view: 'classes', label: 'Classes', icon: 'category'},
+  {key: 'objects', view: 'objects', label: 'Objects', icon: 'data_object'},
+  {
+    key: 'dominators',
+    view: 'dominators',
+    label: 'Dominators',
+    icon: 'account_tree',
+  },
+  {key: 'bitmaps', view: 'bitmaps', label: 'Bitmaps', icon: 'photo_library'},
+  {key: 'strings', view: 'strings', label: 'Strings', icon: 'text_fields'},
+  {key: 'arrays', view: 'arrays', label: 'Arrays', icon: 'view_array'},
+  {
+    key: 'callstack',
+    view: 'callstack',
+    label: 'Callstack',
+    icon: 'format_list_numbered',
+  },
 ];
 
 function formatUptimeShort(ns: number): string {
@@ -412,6 +447,10 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
     const hdeNav = hdeSession?.nav;
     const isHdeActive = activePage === 'java-hde';
     const activeHdeView = isHdeActive ? hdeNav?.view : undefined;
+    const activeFlamegraphMode =
+      isHdeActive && hdeNav?.view === 'flamegraph'
+        ? (hdeNav.params.mode ?? 'flamegraph')
+        : undefined;
     const activeFg =
       isHdeActive && hdeSession !== undefined
         ? hdeSession.activeFlamegraph
@@ -531,15 +570,19 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
               m('.pf-memtree-group__children', [
                 HDE_JAVA_TREE_ITEMS.map((item) =>
                   treeItem({
-                    key: `hde-${item.view}`,
-                    guideId: `memory.nav.java-hde.${item.view}`,
+                    key: `hde-${item.key}`,
+                    guideId: `memory.nav.java-hde.${item.key}`,
                     guideLabel: `Java → ${item.label}`,
                     label: item.label,
                     icon: item.icon,
                     nested: true,
-                    active: activeHdeView === item.view,
+                    active:
+                      item.flamegraphMode !== undefined
+                        ? activeHdeView === 'flamegraph' &&
+                          activeFlamegraphMode === item.flamegraphMode
+                        : activeHdeView === item.view,
                     muted: procDumps.length === 0,
-                    onclick: () => onOpenHdeView(item.view),
+                    onclick: () => onOpenHdeView(item.view, item.params),
                   }),
                 ),
                 hdeSession?.hasFieldValues &&
@@ -976,7 +1019,7 @@ export class MemoryOverviewPage implements m.ClassComponent<MemoryOverviewPageAt
           m('.pf-memtl-topbar__identity', [
             m(
               '.pf-memtl-brand__icon',
-              {title: 'Memory'},
+              {title: 'Memory Explorer'},
               m(Icon, {icon: 'memory'}),
             ),
             canSwitchProc
