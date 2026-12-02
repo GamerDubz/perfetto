@@ -30,7 +30,7 @@ import type {
   PickerResult,
 } from '../google/drive_client';
 import type {AuthError, GoogleOAuthClient} from '../google/oauth_client';
-import {openFileFromDeeplink} from './open_from_deeplink';
+import {openFileById, openFileFromDeeplink} from './open_from_deeplink';
 
 // The alerts are replaced wholesale: the flow only decides which one to show.
 vi.mock('../dialogs', async (importOriginal) => ({
@@ -124,8 +124,22 @@ function setup(outcomes: Outcomes = {}) {
       {get: () => outcomes.hideAuthDialog ?? false} as Setting<boolean>,
     );
 
+  const runById = () =>
+    openFileById(
+      {
+        openTraceFromStream,
+        analytics: {logEvent},
+        policy: {googlerOnlyFeatures: outcomes.googlerOnlyFeatures ?? false},
+      } as unknown as App,
+      {authenticate} as unknown as GoogleOAuthClient,
+      {getMeta, openFile, requestFileAccess} as unknown as DriveClient,
+      {fileId: FILE_ID, resourceKey: RESOURCE_KEY},
+      {get: () => outcomes.hideAuthDialog ?? false} as Setting<boolean>,
+    );
+
   return {
     run,
+    runById,
     authenticate,
     getMeta,
     openFile,
@@ -164,7 +178,7 @@ describe('openFileFromDeeplink', () => {
       expect(t.logEvent).toHaveBeenCalledWith({
         kind: 'action',
         category: 'Trace Actions',
-        action: 'Open trace from Google Drive',
+        action: 'Open trace from Google Drive deep link',
       });
       expect(t.openTraceFromStream).toHaveBeenCalledWith(
         STREAM,
@@ -368,7 +382,7 @@ describe('openFileFromDeeplink', () => {
       expect(t.logEvent).toHaveBeenCalledWith({
         kind: 'action',
         category: 'Trace Actions',
-        action: 'Open trace from Google Drive',
+        action: 'Open trace from Google Drive deep link',
       });
       expect(t.openTraceFromStream).toHaveBeenCalledWith(
         STREAM,
@@ -604,6 +618,20 @@ describe('openFileFromDeeplink', () => {
       expect(alertDownloadFailed).toHaveBeenCalledWith(error, 'meta.pftrace');
       expect(t.openTraceFromStream).not.toHaveBeenCalled();
       expect(t.logEvent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('openFileById', () => {
+    test('logs the manual Google Drive open analytics event', async () => {
+      const t = setup();
+      await t.runById();
+
+      expect(t.logEvent).toHaveBeenCalledWith({
+        kind: 'action',
+        category: 'Trace Actions',
+        action: 'Open trace from Google Drive',
+      });
+      expect(t.openTraceFromStream).toHaveBeenCalledTimes(1);
     });
   });
 });

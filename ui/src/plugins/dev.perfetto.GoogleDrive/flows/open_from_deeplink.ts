@@ -54,6 +54,7 @@ export async function openFileFromDeeplink(
 
   await openFileById(app, oauth, drive, parsed.value, hideAuthDialogSetting, {
     onAuthenticated: removeStateParamFromUrl,
+    analyticsAction: 'Open trace from Google Drive deep link',
   });
 }
 
@@ -66,7 +67,10 @@ export async function openFileById(
   drive: DriveClient,
   file: GDriveOpenFileRequest,
   hideAuthDialogSetting: Setting<boolean>,
-  opts?: {onAuthenticated?: () => void},
+  opts?: {
+    readonly onAuthenticated?: () => void;
+    readonly analyticsAction?: string;
+  },
 ) {
   const {fileId, resourceKey} = file;
 
@@ -162,7 +166,7 @@ export async function openFileById(
   app.analytics.logEvent({
     kind: 'action',
     category: 'Trace Actions',
-    action: 'Open trace from Google Drive',
+    action: opts?.analyticsAction ?? 'Open trace from Google Drive',
   });
   app.openTraceFromStream(fileDownloadResult.value, {
     title: fileName,
