@@ -84,7 +84,7 @@ describe('uploadTraceToGDrive', () => {
     expect(t.logEvent).toHaveBeenCalledWith({
       kind: 'action',
       category: 'Trace Actions',
-      action: 'Upload trace to Google Drive',
+      action: 'Drive: Share trace',
     });
   });
 

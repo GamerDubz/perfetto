@@ -128,7 +128,7 @@ export async function uploadTraceToGDrive(
     trace.analytics.logEvent({
       kind: 'action',
       category: 'Trace Actions',
-      action: 'Upload trace to Google Drive',
+      action: 'Drive: Share trace',
     });
 
     // Apply remembered domain/audience permissions if enabled.

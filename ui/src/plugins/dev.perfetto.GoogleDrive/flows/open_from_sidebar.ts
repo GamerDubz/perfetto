@@ -68,7 +68,7 @@ export async function openFileFromSidebar(
   app.analytics.logEvent({
     kind: 'action',
     category: 'Trace Actions',
-    action: 'Open trace from Google Drive',
+    action: 'Drive: Open trace',
   });
   app.openTraceFromStream(download.value, {
     title: filename,

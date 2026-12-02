@@ -96,7 +96,7 @@ describe('openFileFromSidebar', () => {
     expect(t.logEvent).toHaveBeenCalledWith({
       kind: 'action',
       category: 'Trace Actions',
-      action: 'Open trace from Google Drive',
+      action: 'Drive: Open trace',
     });
     expect(t.openTraceFromStream).toHaveBeenCalledWith(STREAM, {
       title: 'my.pftrace',
