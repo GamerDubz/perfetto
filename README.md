@@ -47,7 +47,10 @@ Trace Processor also run on macOS and Windows.
   from the command line, Python or C++.
 - **Bring your AI agent.** The
   [Perfetto AI skill](https://perfetto.dev/docs/getting-started/using-ai)
-  teaches coding agents to record and analyze traces.
+  teaches coding agents to record and analyze traces. Install from the
+  agent-agnostic marketplace at
+  [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json)
+  (see [Agent skills marketplace](#agent-skills-marketplace) below).
 
 ## Try it in your browser
 
@@ -138,6 +141,22 @@ Perfetto is a collection of components that work together:
 - **Trace Processor** parses traces into a SQL database for analysis.
 
 See the [documentation](https://perfetto.dev/docs/) for the full picture.
+
+## Agent skills marketplace
+
+Primary entry:
+[`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json).
+It registers the `perfetto` plugin under `plugins/perfetto/` (trace
+recording configs, PerfettoSQL via `trace_processor`, and the Perfetto UI).
+
+```bash
+# Point your agent's marketplace loader at this repository (or a checkout),
+# then install perfetto@perfetto.
+```
+
+Codex and Claude Code can also consume the same plugin via their manifests
+under `.agents` / `.claude-plugin` (see
+[Using AI with Perfetto](https://perfetto.dev/docs/getting-started/using-ai)).
 
 ## Community and Support
 

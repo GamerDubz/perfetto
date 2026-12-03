@@ -27,7 +27,12 @@ install.
 
 ### 1. Install the skill
 
-Pick your agent. The skill is published to the
+The agent-agnostic marketplace entry is
+[`.agents/plugins/marketplace.json`](../../.agents/plugins/marketplace.json).
+Point any compatible agent at this repository (or a checkout) and install
+`perfetto@perfetto`.
+
+The skill is also published to the
 [`ai-agents`](https://github.com/google/perfetto/tree/ai-agents) branch with
 each Perfetto release.
 

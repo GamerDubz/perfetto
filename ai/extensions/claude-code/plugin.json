@@ -9,5 +9,17 @@
   },
   "homepage": "https://perfetto.dev",
   "repository": "https://github.com/google/perfetto",
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "perfetto",
+    "tracing",
+    "trace-processor",
+    "perfettosql",
+    "android",
+    "linux",
+    "performance",
+    "profiling",
+    "agent-skills"
+  ],
+  "icon": "./.codex-plugin/logo.png"
 }

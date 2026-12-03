@@ -1,0 +1,41 @@
+{
+  "name": "perfetto",
+  "version": "v59.1",
+  "description": "Perfetto skills for trace analysis: query traces, install trace_processor, and run guided investigation workflows.",
+  "author": {
+    "name": "Perfetto",
+    "email": "perfetto-dev@googlegroups.com",
+    "url": "https://perfetto.dev"
+  },
+  "homepage": "https://perfetto.dev",
+  "repository": "https://github.com/google/perfetto",
+  "license": "Apache-2.0",
+  "keywords": [
+    "perfetto",
+    "tracing",
+    "trace-processor",
+    "perfettosql",
+    "android",
+    "linux",
+    "performance",
+    "profiling",
+    "agent-skills"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Perfetto",
+    "shortDescription": "Record and analyze Perfetto traces with PerfettoSQL",
+    "longDescription": "Perfetto skills teach coding agents to record and analyze system and app traces. The plugin bundles the trace_processor wrapper (downloads the matching prebuilt on first use), PerfettoSQL guidance, example TraceConfig files, and guided workflows for Android memory (Java/native heap, GC churn, diffs) and GPU/CUDA analysis. Use it for slow startup, jank, ANRs, scheduling latency, CPU hotspots, memory growth, and GPU-bound vs host-bound questions on .pftrace, .perfetto-trace, systrace, ftrace, and Chrome JSON traces. Open results in the Perfetto UI at ui.perfetto.dev when a timeline view helps. This plugin does not bundle an MCP server; Perfetto's in-UI MCP chat is separate and not required for these skills.",
+    "developerName": "Perfetto",
+    "category": "development",
+    "websiteURL": "https://perfetto.dev",
+    "supportURL": "https://github.com/google/perfetto/issues",
+    "logo": "./.codex-plugin/logo.png",
+    "composerIcon": "./.codex-plugin/logo.png",
+    "defaultPrompt": [
+      "Load this .pftrace and tell me which threads used the most CPU in the first two seconds.",
+      "Record a 10s Android sched+gfx trace of my connected device, then open it for analysis.",
+      "Investigate Java heap retention and potential leaks in this heap dump."
+    ]
+  }
+}

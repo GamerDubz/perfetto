@@ -170,6 +170,13 @@ def build(output: Path, skills_src: Path) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(src, dst)
 
+  # Official listing logo (Codex/Claude interface.logo / icon paths).
+  logo_src = EXTENSIONS_SRC / 'codex' / 'logo.png'
+  if logo_src.is_file():
+    logo_dst = plugin_dir / '.codex-plugin' / 'logo.png'
+    logo_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(logo_src, logo_dst)
+
   _emit_skill(skill_src, plugin_dir / 'skills')
   _write_index(plugin_dir / 'skills')
 

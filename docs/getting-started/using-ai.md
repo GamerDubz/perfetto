@@ -17,6 +17,12 @@ install.
 
 ### 1. Install the skill
 
+The agent-agnostic marketplace entry point is
+`.agents/plugins/marketplace.json` (the `perfetto` plugin lives under
+`plugins/perfetto/`). Point a compatible agent at this repository or the
+[`ai-agents`](https://github.com/google/perfetto/tree/ai-agents) release
+branch, then install `perfetto@perfetto`.
+
 | Agent | Install |
 | ----- | ------- |
 | Claude Code | `/plugin marketplace add google/perfetto@ai-agents`, then `/plugin install perfetto@perfetto` |

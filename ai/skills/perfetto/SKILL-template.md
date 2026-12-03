@@ -38,6 +38,9 @@ trace.
    [querying.md]($SKILL_ROOT/infra-references/querying.md) and write
    PerfettoSQL.
 
+5. **Visualize in the UI** (timeline, tracks, record-from-browser):
+   [perfetto_ui.md]($SKILL_ROOT/infra-references/perfetto_ui.md)
+
 Workflows carry their own queries and scripts; read `querying.md` only for
 ad-hoc work.
 

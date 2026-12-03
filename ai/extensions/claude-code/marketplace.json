@@ -11,14 +11,19 @@
   "plugins": [
     {
       "name": "perfetto",
-      "description": "Perfetto skills for trace analysis.",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/google/perfetto.git",
-        "ref": "ai-agents",
-        "path": "./plugins/perfetto"
-      },
-      "category": "development"
+      "description": "Perfetto skills for trace analysis: recording configs, PerfettoSQL via trace_processor, and the Perfetto UI.",
+      "source": "./plugins/perfetto",
+      "category": "development",
+      "keywords": [
+        "perfetto",
+        "tracing",
+        "trace-processor",
+        "perfettosql",
+        "android",
+        "linux",
+        "performance",
+        "agent-skills"
+      ]
     }
   ]
 }

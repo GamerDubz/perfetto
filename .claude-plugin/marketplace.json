@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+  "name": "perfetto",
+  "version": "v59.1",
+  "description": "Perfetto skills for Claude Code: query traces with PerfettoSQL, install trace_processor, and run guided investigation workflows.",
+  "owner": {
+    "name": "Perfetto",
+    "email": "perfetto-dev@googlegroups.com",
+    "url": "https://perfetto.dev"
+  },
+  "plugins": [
+    {
+      "name": "perfetto",
+      "description": "Perfetto skills for trace analysis: recording configs, PerfettoSQL via trace_processor, and the Perfetto UI.",
+      "source": "./plugins/perfetto",
+      "category": "development",
+      "keywords": [
+        "perfetto",
+        "tracing",
+        "trace-processor",
+        "perfettosql",
+        "android",
+        "linux",
+        "performance",
+        "agent-skills"
+      ]
+    }
+  ]
+}
